@@ -2,8 +2,9 @@ name: home-config CI
 
 # Public GitHub Actions runner for the private khaalidrafi/home-config repo.
 # workflow_dispatch only; no secrets or private source live in this repository.
-# The HOME_CONFIG_TOKEN Actions secret is a token with read access to
-# khaalidrafi/home-config, used only to check it out.
+# The HOME_CONFIG_TOKEN Actions secret is a token with read/write access to
+# khaalidrafi/home-config, used to check it out and to upload CI results as
+# releases on the private repo.
 
 on:
   workflow_dispatch:
@@ -13,7 +14,7 @@ on:
         required: true
         default: "ai/main"
       full_build:
-        description: "Run full guix home build (not only dry-run evaluation)"
+        description: "Build, reconfigure, and publish the home environment"
         type: boolean
         required: false
         default: false
@@ -24,6 +25,9 @@ permissions:
 concurrency:
   group: home-config-ci-${{ inputs.ref }}
   cancel-in-progress: true
+
+env:
+  SUBSTITUTE_URLS: https://sensible-os.github.io/sensible-packages https://ci.guix.gnu.org https://bordeaux.guix.gnu.org https://substitutes.nonguix.org
 
 jobs:
   home-config:
@@ -52,6 +56,10 @@ jobs:
 
       # Vendored in home-config itself; checks it out before this step so the
       # private repo's action is the one used.
+      #
+      # Channels are pinned to the commits the workstation's current Guix
+      # profile was built from, so the derivations evaluated here are the same
+      # store paths the workstation expects.
       - name: Install Guix
         uses: ./home-config/.github/actions/install-guix
         with:
@@ -60,7 +68,7 @@ jobs:
             (list (channel
                     (name 'nonguix)
                     (url "https://gitlab.com/nonguix/nonguix")
-                    (branch "master")
+                    (commit "2bd10bd1021455050cd0889e265ed715b9c872d6")
                     (introduction
                      (make-channel-introduction
                       "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
@@ -69,26 +77,36 @@ jobs:
                   (channel
                     (name 'guix)
                     (url "https://github.com/sensible-os/sensible.git")
-                    (branch "ai/main"))
+                    (commit "34e9e6c6c42df1e6562c62ee5da762a532417d17"))
                   (channel
                     (name 'sensible-packages)
                     (url "https://github.com/sensible-os/sensible-packages")
-                    (branch "ai/main")))
+                    (commit "e134f074c3e52908711b78065a4e57e3183e884e")))
 
-      # Every submodule in home-config is local-only: the suckless ones carry
-      # custom commits/config.h not in the upstream repos, and dotfiles tracks
-      # machine secrets.  The dry-run evaluation only needs the directories to
-      # exist for local-file hashing, so stage empty placeholders (same idea as
-      # home-config's own CI workflow).
-      - name: Stage submodule placeholders
+      - name: Authorize sensible-packages substitutes
         run: |
-          mkdir -p home-config/dotfiles \
-            home-config/khalid-dwm/dwm home-config/khalid-dwm/dwmstatus \
-            home-config/khalid-dwm/slstatus \
-            home-config/system/khalid-custom/dwm \
-            home-config/system/khalid-custom/dwmstatus \
-            home-config/system/khalid-custom/slstatus \
-            home-config/system/khalid-custom/st
+          curl -fsSL https://raw.githubusercontent.com/sensible-os/sensible-packages/ai/main/.guix-substitutes.pub \
+            -o /tmp/sensible.pub
+          sudo /var/guix/profiles/per-user/root/current-guix/bin/guix archive --authorize \
+            < /tmp/sensible.pub
+
+      # Suckless submodules are local-only (custom commits and config.h).  The
+      # release asset holds their exact trees, including .git directories, so
+      # local-file hashes match the workstation.  The dotfiles submodule tracks
+      # machine secrets and is left as an empty placeholder: packages and the
+      # profile build without it, and the workstation still evaluates its own
+      # real dotfiles locally.
+      - name: Restore local submodule sources
+        env:
+          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+        run: |
+          gh release download ci-inputs-v1 \
+            -R khaalidrafi/home-config \
+            -p suckless-submodules.tar.zst \
+            -O /tmp/suckless-submodules.tar.zst --clobber
+          tar --zstd -xf /tmp/suckless-submodules.tar.zst \
+            -C home-config/system/khalid-custom
+          mkdir -p home-config/dotfiles
 
       - name: Validate home environment (dry run)
         working-directory: home-config
@@ -101,5 +119,54 @@ jobs:
         if: ${{ inputs.full_build }}
         working-directory: home-config
         run: |
+          out="$(env -u GUIX_PACKAGE_PATH \
+            guix home build --no-grafts --allow-downgrades \
+              --substitute-urls="$SUBSTITUTE_URLS" \
+              -L system/khalid-custom home-config.scm)"
+          printf '%s\n' "$out"
+          echo "HOME_PATH=$out" >> "$GITHUB_ENV"
+
+      - name: Reconfigure home environment in CI
+        if: ${{ inputs.full_build }}
+        working-directory: home-config
+        run: |
           env -u GUIX_PACKAGE_PATH \
-            guix home build -L system/khalid-custom home-config.scm
+            guix home reconfigure --no-grafts --allow-downgrades \
+              --substitute-urls="$SUBSTITUTE_URLS" \
+              -L system/khalid-custom home-config.scm
+          test "$(readlink -f "$HOME/.guix-home")" = "$HOME_PATH"
+
+      # The result is the whole home environment closure, exported as a single
+      # zstd nar stream and split under GitHub's 2GB per-asset release limit.
+      - name: Export home environment closure
+        if: ${{ inputs.full_build }}
+        run: |
+          mkdir -p export
+          guix archive --export "$HOME_PATH" \
+            | zstd -T0 -3 -o export/home-environment.nar.zst
+          split -b 1500M export/home-environment.nar.zst \
+            export/home-environment.nar.zst.part-
+          rm -f export/home-environment.nar.zst
+          ls -lh export/
+
+      - name: Publish home environment archive
+        if: ${{ inputs.full_build }}
+        env:
+          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+        run: |
+          tag="ci-result-${{ github.run_id }}"
+          gh release create "$tag" export/* \
+            -R khaalidrafi/home-config \
+            --title "Home environment CI result ${{ github.run_id }}" \
+            --notes "Closure of ${{ env.HOME_PATH }} built by home-config-ci run ${{ github.run_id }}. Import with: zstd -dc home-environment.nar.zst | guix archive --import" \
+            --prerelease
+          {
+            echo "### Home environment result"
+            echo "- store path: \`${{ env.HOME_PATH }}\`"
+            echo "- release: \`$tag\` on khaalidrafi/home-config"
+            echo "Load locally:"
+            echo '```sh'
+            echo "gh release download $tag -R khaalidrafi/home-config -p 'home-environment.nar.zst.part-*'"
+            echo "cat home-environment.nar.zst.part-* | zstd -dc | guix archive --import"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

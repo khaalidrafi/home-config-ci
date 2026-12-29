@@ -22,8 +22,9 @@ private `khaalidrafi/home-config` repository.
    `HOME_CONFIG_TOKEN`.
 3. `home-config/.github/actions/install-guix` installs Guix and pulls the
    sensible channels.
-4. Public suckless submodules are fetched; `dotfiles/` stays an empty
-   placeholder because it is a local-only submodule tracking machine secrets.
+4. All submodules are local-only (custom suckless commits/config.h and the
+   secret-tracking `dotfiles`), so empty placeholder directories are staged
+   for local-file hashing during dry-run evaluation.
 5. `guix home build --dry-run --no-substitutes --no-grafts` validates the
    configuration; with `full_build=true`, `guix home build` runs instead.
 

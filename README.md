@@ -11,6 +11,7 @@ Public GitHub Actions runner for the private `khaalidrafi/home-config` repositor
   a run.
 - **Workflow**: `.github/workflows/home-config.yml` checks out
   `khaalidrafi/home-config` at the requested ref, installs Guix with the same
-  channels as home-config's own CI, fetches the public suckless submodules,
-  stages an empty `dotfiles/` placeholder, and runs the dry-run evaluation
-  (`full_build=true` also runs the full `guix home build`).
+  channels as home-config's own CI, stages empty placeholders for the
+  local-only submodules, and runs the dry-run evaluation (`full_build=true`
+  also runs the full `guix home build`, which needs the real submodule
+  sources and is not expected to pass with placeholders).

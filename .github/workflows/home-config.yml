@@ -75,19 +75,20 @@ jobs:
                     (url "https://github.com/sensible-os/sensible-packages")
                     (branch "ai/main")))
 
-      - name: Fetch public submodules
-        working-directory: home-config
+      # Every submodule in home-config is local-only: the suckless ones carry
+      # custom commits/config.h not in the upstream repos, and dotfiles tracks
+      # machine secrets.  The dry-run evaluation only needs the directories to
+      # exist for local-file hashing, so stage empty placeholders (same idea as
+      # home-config's own CI workflow).
+      - name: Stage submodule placeholders
         run: |
-          git config url."https://git.suckless.org/".insteadOf git://git.suckless.org/
-          git submodule update --init \
-            khalid-dwm/dwm khalid-dwm/dwmstatus khalid-dwm/slstatus \
-            system/khalid-custom/dwm system/khalid-custom/dwmstatus \
-            system/khalid-custom/slstatus system/khalid-custom/st
-
-      # dotfiles is a local-only submodule (it tracks machine secrets), so CI
-      # checks out the parent repo without it and uses an empty placeholder.
-      - name: Stage dotfiles placeholder
-        run: mkdir -p home-config/dotfiles
+          mkdir -p home-config/dotfiles \
+            home-config/khalid-dwm/dwm home-config/khalid-dwm/dwmstatus \
+            home-config/khalid-dwm/slstatus \
+            home-config/system/khalid-custom/dwm \
+            home-config/system/khalid-custom/dwmstatus \
+            home-config/system/khalid-custom/slstatus \
+            home-config/system/khalid-custom/st
 
       - name: Validate home environment (dry run)
         working-directory: home-config

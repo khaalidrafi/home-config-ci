@@ -54,14 +54,12 @@ jobs:
           restore-keys: |
             guix-cache-
 
-      # Vendored in home-config itself; checks it out before this step so the
-      # private repo's action is the one used.
-      #
+      # Org-shared composite action: installs Guix and pulls the channels.
       # Channels are pinned to the commits the workstation's current Guix
       # profile was built from, so the derivations evaluated here are the same
       # store paths the workstation expects.
       - name: Install Guix
-        uses: ./home-config/.github/actions/install-guix
+        uses: sensible-os/brix-action@v1
         with:
           pullAfterInstall: true
           channels: |-

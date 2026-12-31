@@ -102,7 +102,7 @@ jobs:
                   (channel
                     (name 'guix)
                     (url "https://github.com/sensible-os/sensible.git")
-                    (commit "34e9e6c6c42df1e6562c62ee5da762a532417d17"))
+                    (commit "859c26a9a7c037200f7a5b2108fdf4689e1a5f46"))
                   (channel
                     (name 'sensible-packages)
                     (url "https://github.com/sensible-os/sensible-packages")

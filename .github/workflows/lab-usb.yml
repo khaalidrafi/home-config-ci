@@ -205,9 +205,12 @@ jobs:
           gh release create "$tag" \
             -R khaalidrafi/sensible-config \
             --title "Persistent lab USB image ${{ github.run_id }}" \
-            --notes "12 GiB GPT/UEFI efi-raw image built by home-config-ci run ${{ github.run_id }}. Changes persist across reboots. Join the parts: cat lab-usb-efi-raw.img.zst.part-* | zstd -dc | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync. First boot needs internet for Nix Docker installation." \
+            --notes "12 GiB GPT/UEFI efi-raw image built by home-config-ci run ${{ github.run_id }}. Changes persist across reboots. Easiest: download get-lab-usb-image.sh from this release and run it with GITHUB_TOKEN set. Manual: cat lab-usb-efi-raw.img.zst.part-* | zstd -dc | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync. First boot needs internet for Nix Docker installation." \
             --prerelease
-          for f in export/*; do
+          sed "s/^TAG=\"lab-usb-52934595388\"/TAG=\"$tag\"/" \
+            get-lab-usb-image.sh > export/get-lab-usb-image.sh
+          chmod +x export/get-lab-usb-image.sh
+          for f in export/get-lab-usb-image.sh export/lab-usb-efi-raw.img.zst.part-*; do
             uploaded=0
             for attempt in 1 2 3; do
               if gh release upload "$tag" "$f" \

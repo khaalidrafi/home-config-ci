@@ -1,0 +1,229 @@
+name: lab USB Ventoy ISO image
+
+# Builds a persistent Ventoy-bootable Guix iso9660 image for the lab PC from
+# khaalidrafi/sensible-config, using HOME_CONFIG_TOKEN to read the private
+# home-config and dotfiles repos.  The ISO is copied onto a Ventoy USB; on
+# first boot it creates lab-usb-persist.dat (8 GiB) on the Ventoy data partition
+# so /gnu/store, /etc, /home, /var and /nix survive reboots.
+# Published privately on khaalidrafi/sensible-config.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Validate the configuration without building the image"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-usb-image
+  cancel-in-progress: true
+
+env:
+  SUBSTITUTE_URLS: https://sensible-os.github.io/sensible-packages https://ci.guix.gnu.org https://bordeaux.guix.gnu.org https://substitutes.nonguix.org
+  # sensible-action's 'guix pull' installs the 3-channel profile (guix, nonguix,
+  # sensible-packages) into ~/.config/guix/current and puts its bin on PATH.
+  # Root's /var/guix/profiles/per-user/root/current-guix is the older binary
+  # tarball profile (guix + nonguix only), so use that only for root-side
+  # archive authorization and use plain 'guix' for all system image commands.
+  ROOT_GUIX: /var/guix/profiles/per-user/root/current-guix/bin/guix
+  # 'guix system' evaluates the config in a fresh user module; expose
+  # (khalid-custom) to Guile at startup as well as via -L.
+  GUILE_LOAD_PATH: ${{ github.workspace }}/system/khalid-custom
+
+jobs:
+  lab-usb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout home-config-ci
+        uses: actions/checkout@v4
+
+      - name: Checkout private home-config
+        uses: actions/checkout@v4
+        with:
+          repository: khaalidrafi/sensible-config
+          ref: ai/main
+          token: ${{ secrets.HOME_CONFIG_TOKEN }}
+          path: home-config
+          submodules: false
+          persist-credentials: false
+
+      # Plain git clone: actions/checkout's auth-removal step runs
+      # 'git submodule foreach' and fails on dotfiles' local-only .emacs.d
+      # gitlink, which has no .gitmodules entry.
+      - name: Checkout private dotfiles
+        env:
+          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+        run: |
+          git clone --depth 1 \
+            "https://x-access-token:${GH_TOKEN}@github.com/khaalidrafi/dotfiles.git" \
+            dotfiles-src
+
+      - name: Checkout modelfisher
+        uses: actions/checkout@v4
+        with:
+          repository: khaalidrafi/modelfisher
+          ref: ai/main
+          path: modelfisher-src
+          persist-credentials: false
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      # Download cache only: never restore /gnu/store from a cache.
+      - name: Guix download cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/guix
+          key: guix-lab-usb-${{ github.sha }}
+          restore-keys: |
+            guix-lab-usb-
+
+      - name: Install Sensible (Guix)
+        uses: sensible-os/sensible-action@v1
+        with:
+          pullAfterInstall: true
+          channels: |-
+            (list (channel
+                    (name 'nonguix)
+                    (url "https://gitlab.com/nonguix/nonguix")
+                    (commit "2bd10bd1021455050cd0889e265ed715b9c872d6")
+                    (introduction
+                     (make-channel-introduction
+                      "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
+                      (openpgp-fingerprint
+                       "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))
+                  (channel
+                    (name 'guix)
+                    (url "https://github.com/sensible-os/sensible.git")
+                    (commit "859c26a9a7c037200f7a5b2108fdf4689e1a5f46"))
+                  (channel
+                    (name 'sensible-packages)
+                    (url "https://github.com/sensible-os/sensible-packages")
+                    (commit "52ab75256fabf1b03669164c88ae0f76cf643eaf")))
+
+      - name: Authorize sensible-packages substitutes
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/sensible-os/sensible-packages/ai/main/.guix-substitutes.pub \
+            -o /tmp/sensible.pub
+          sudo "$ROOT_GUIX" archive --authorize < /tmp/sensible.pub
+
+      # The custom suckless packages (khalid-dwm, khalid-st, khalid-slstatus)
+      # and their (khalid-custom) module live in the private release asset.
+      - name: Restore local submodule sources
+        env:
+          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+        run: |
+          gh release download ci-inputs-v1 \
+            -R khaalidrafi/sensible-config \
+            -p suckless-submodules.tar.zst \
+            -O /tmp/suckless-submodules.tar.zst --clobber
+          mkdir -p system/khalid-custom
+          tar --zstd -xf /tmp/suckless-submodules.tar.zst \
+            -C system/khalid-custom
+          # The release asset holds only the local-only suckless source trees;
+          # the (khalid-custom), (dsh-modules) and (bcon-crates) Scheme modules
+          # are tracked in home-config and must sit alongside them.
+          cp -a home-config/system/khalid-custom/*.scm system/khalid-custom/
+          ls -la system/khalid-custom
+
+      # Stage only the dotfiles relevant to the included programs.  Secrets
+      # (.ssh, .cloudflared, cert.pem, .local/bin/.env, getgmailpass, mail/XMPP
+      # configs) are never copied into the image.
+      - name: Stage filtered dotfiles
+        run: |
+          mkdir -p lab-usb-dotfiles/.gnupg \
+                   lab-usb-dotfiles/.config \
+                   lab-usb-dotfiles/.local/bin \
+                   lab-usb-dotfiles/.local/share
+          cp -a dotfiles-src/.gnupg/gpg-agent.conf lab-usb-dotfiles/.gnupg/ 2>/dev/null || true
+          for d in dunst goose opencode; do
+            if [ -d "dotfiles-src/.config/$d" ]; then
+              cp -a "dotfiles-src/.config/$d" lab-usb-dotfiles/.config/
+            fi
+          done
+          cp -a dotfiles-src/.local/share/fonts lab-usb-dotfiles/.local/share/ 2>/dev/null || true
+          cp -a dotfiles-src/.local/bin/startdwm \
+                dotfiles-src/.local/bin/xdg-open \
+                lab-usb-dotfiles/.local/bin/
+          # Remove symlinks and secret-bearing files from staged config dirs.
+          find lab-usb-dotfiles -type l -delete
+          find lab-usb-dotfiles \( -name '.env' -o -name '*.pem' -o -name 'AGENTS.md' \) -delete
+          echo '--- staged dotfiles ---'
+          find lab-usb-dotfiles -maxdepth 4 | sort
+
+      - name: Validate ISO image configuration (dry run)
+        run: |
+          env -u GUIX_PACKAGE_PATH \
+            guix system image \
+            --image-type=iso9660 \
+            --no-substitutes \
+            -L "$PWD/system/khalid-custom" \
+            --dry-run \
+            lab-usb-iso-system.scm
+
+      - name: Build persistent Ventoy ISO
+        if: ${{ !inputs.dry_run }}
+        run: |
+          env -u GUIX_PACKAGE_PATH \
+            guix system image \
+            --image-type=iso9660 \
+            --substitute-urls="$SUBSTITUTE_URLS" \
+            -L "$PWD/system/khalid-custom" \
+            lab-usb-iso-system.scm > /tmp/iso-path.txt
+          ISO=$(tail -n 1 /tmp/iso-path.txt)
+          echo "ISO=$ISO" >> "$GITHUB_ENV"
+          ls -lh "$ISO"
+          df -h /
+
+      - name: Compress and split ISO
+        if: ${{ !inputs.dry_run }}
+        run: |
+          mkdir -p export
+          zstd -T0 -3 -o export/lab-usb-ventoy-iso.iso.zst "$ISO"
+          # Smaller parts upload more reliably: GitHub's release asset endpoint
+          # returned HTTP 500 on a 1.5 GiB upload in run 52927288611.
+          split -b 750M export/lab-usb-ventoy-iso.iso.zst \
+            export/lab-usb-ventoy-iso.iso.zst.part-
+          rm -f export/lab-usb-ventoy-iso.iso.zst
+          ls -lh export/
+
+      - name: Publish to private home-config release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+        run: |
+          tag="lab-ventoy-iso-${{ github.run_id }}"
+          gh release create "$tag" \
+            -R khaalidrafi/sensible-config \
+            --title "Persistent Ventoy ISO ${{ github.run_id }}" \
+            --notes "Persistent Ventoy-bootable Guix iso9660 image built by home-config-ci run ${{ github.run_id }}. Run get-lab-ventoy-iso.sh (uses gh CLI auth), then copy lab-usb-ventoy-iso.iso directly onto the Ventoy USB data partition; first boot creates lab-usb-persist.dat (8 GiB) for persistent /gnu/store, /etc, /home, /var and /nix overlays. Manual: cat lab-usb-ventoy-iso.iso.zst.part-* | zstd -dc > lab-usb-ventoy-iso.iso. First boot needs internet for Nix Docker installation." \
+            --prerelease
+          cp get-lab-ventoy-iso.sh export/get-lab-ventoy-iso.sh
+          chmod +x export/get-lab-ventoy-iso.sh
+          for f in export/get-lab-ventoy-iso.sh \
+                   export/lab-usb-ventoy-iso.iso.zst.part-*; do
+            uploaded=0
+            for attempt in 1 2 3; do
+              if gh release upload "$tag" "$f" \
+                   -R khaalidrafi/sensible-config --clobber; then
+                uploaded=1
+                break
+              fi
+              echo "Upload of $f failed (attempt $attempt); retrying..."
+              sleep 15
+            done
+            [ "$uploaded" -eq 1 ] || { echo "Failed to upload $f"; exit 1; }
+          done
+          {
+            echo "### Persistent Ventoy ISO"
+            echo "- release: \`$tag\` on khaalidrafi/sensible-config (private)"
+            echo "- Ventoy ISO: \`lab-usb-ventoy-iso.iso\` (persistent via lab-usb-persist.dat)"
+          } >> "$GITHUB_STEP_SUMMARY"

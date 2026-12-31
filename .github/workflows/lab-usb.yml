@@ -85,7 +85,7 @@ jobs:
           restore-keys: |
             guix-lab-usb-
 
-      - name: Install Guix
+      - name: Install Sensible (Guix)
         uses: sensible-os/sensible-action@v1
         with:
           pullAfterInstall: true

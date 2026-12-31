@@ -58,7 +58,7 @@ jobs:
       # Channels are pinned to the commits the workstation's current Guix
       # profile was built from, so the derivations evaluated here are the same
       # store paths the workstation expects.
-      - name: Install Guix
+      - name: Install Sensible (Guix)
         uses: sensible-os/sensible-action@v1
         with:
           pullAfterInstall: true

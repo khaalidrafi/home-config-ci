@@ -26,7 +26,7 @@
 (use-service-modules xorg desktop nix networking shepherd base guix)
 (use-package-modules package-management fonts linux)
 
-;;; Terminus font and VT-switch keymap, from khaalidrafi/home-config/system-config.scm.
+;;; Terminus font and VT-switch keymap, from khaalidrafi/sensible-config/system-config.scm.
 (define %tty1-font
   (cons "tty1" (file-append font-terminus
                             "/share/consolefonts/ter-116n")))

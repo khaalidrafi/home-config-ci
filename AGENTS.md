@@ -1,13 +1,13 @@
 # Repository Guide (home-config-ci)
 
 ## Purpose
-Public GitHub Actions runner for the private `khaalidrafi/home-config` repo,
+Public GitHub Actions runner for the private `khaalidrafi/sensible-config` repo,
 because the private repo's Actions minutes are blocked by the account spending
 limit while public repos run Actions without that cap.
 
 ## Layout
 - `.github/workflows/home-config.yml` — `workflow_dispatch` only; checks out
-  `khaalidrafi/home-config` with the `HOME_CONFIG_TOKEN` Actions secret,
+  `khaalidrafi/sensible-config` with the `HOME_CONFIG_TOKEN` Actions secret,
   installs Guix (using the install-guix action from the checked-out private
   repo), stages empty placeholders for the local-only submodules, and runs
   the dry-run home evaluation (or the full build when `full_build` is true).
@@ -21,7 +21,7 @@ limit while public repos run Actions without that cap.
   needed.  Other submodules (custom suckless commits) are local-only and CI
   stages empty placeholders for them.
 - The Guix channel list here must stay in sync with
-  `khaalidrafi/home-config/.github/workflows/home-config.yml`.
+  `khaalidrafi/sensible-config/.github/workflows/home-config.yml`.
 
 ## Verify package names and module names before using them
 - **Always verify a package or its module's name before using it.**  Never
@@ -46,5 +46,5 @@ limit while public repos run Actions without that cap.
 - `lab-usb-system.scm` includes `lab-usb-home.scm` and expects `system/khalid-custom`
   (restored from `ci-inputs-v1`), `modelfisher-src`, `home-config/` and
   `lab-usb-dotfiles/` in the checkout root.
-- The image is published as a private release on `khaalidrafi/home-config`;
+- The image is published as a private release on `khaalidrafi/sensible-config`;
   never upload it as an Actions artifact or to the public repo.

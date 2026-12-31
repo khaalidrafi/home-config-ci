@@ -1,16 +1,16 @@
 name: home-config CI
 
-# Public GitHub Actions runner for the private khaalidrafi/home-config repo.
+# Public GitHub Actions runner for the private khaalidrafi/sensible-config repo.
 # workflow_dispatch only; no secrets or private source live in this repository.
 # The HOME_CONFIG_TOKEN Actions secret is a token with read/write access to
-# khaalidrafi/home-config, used to check it out and to upload CI results as
+# khaalidrafi/sensible-config, used to check it out and to upload CI results as
 # releases on the private repo.
 
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "khaalidrafi/home-config ref (branch, tag, or SHA)"
+        description: "khaalidrafi/sensible-config ref (branch, tag, or SHA)"
         required: true
         default: "ai/main"
       full_build:
@@ -37,7 +37,7 @@ jobs:
       - name: Checkout private home-config
         uses: actions/checkout@v4
         with:
-          repository: khaalidrafi/home-config
+          repository: khaalidrafi/sensible-config
           ref: ${{ inputs.ref }}
           token: ${{ secrets.HOME_CONFIG_TOKEN }}
           path: home-config
@@ -99,7 +99,7 @@ jobs:
           GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
         run: |
           gh release download ci-inputs-v1 \
-            -R khaalidrafi/home-config \
+            -R khaalidrafi/sensible-config \
             -p suckless-submodules.tar.zst \
             -O /tmp/suckless-submodules.tar.zst --clobber
           tar --zstd -xf /tmp/suckless-submodules.tar.zst \
@@ -161,17 +161,17 @@ jobs:
         run: |
           tag="ci-result-${{ github.run_id }}"
           gh release create "$tag" export/* \
-            -R khaalidrafi/home-config \
+            -R khaalidrafi/sensible-config \
             --title "Home environment CI result ${{ github.run_id }}" \
             --notes "Closure of ${{ env.HOME_PATH }} built by home-config-ci run ${{ github.run_id }}. Authorize signing-key.pub, then import the concatenated parts with guix archive --import." \
             --prerelease
           {
             echo "### Home environment result"
             echo "- store path: \`${{ env.HOME_PATH }}\`"
-            echo "- release: \`$tag\` on khaalidrafi/home-config"
+            echo "- release: \`$tag\` on khaalidrafi/sensible-config"
             echo "Load locally:"
             echo '```sh'
-            echo "gh release download $tag -R khaalidrafi/home-config -p 'home-environment.nar.zst.part-*' -p signing-key.pub"
+            echo "gh release download $tag -R khaalidrafi/sensible-config -p 'home-environment.nar.zst.part-*' -p signing-key.pub"
             echo "sudo /run/current-system/profile/bin/guix archive --authorize < signing-key.pub"
             echo "cat home-environment.nar.zst.part-* | zstd -dc | guix archive --import"
             echo '```'

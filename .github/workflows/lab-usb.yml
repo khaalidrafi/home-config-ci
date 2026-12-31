@@ -1,9 +1,9 @@
 name: lab USB image
 
 # Builds a persistent GPT/UEFI Guix System disk image for the lab PC from
-# khaalidrafi/home-config, using HOME_CONFIG_TOKEN to read the private
+# khaalidrafi/sensible-config, using HOME_CONFIG_TOKEN to read the private
 # home-config and dotfiles repos.  The finished image is published privately
-# on khaalidrafi/home-config (never as a public release or Actions artifact).
+# on khaalidrafi/sensible-config (never as a public release or Actions artifact).
 
 on:
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
       - name: Checkout private home-config
         uses: actions/checkout@v4
         with:
-          repository: khaalidrafi/home-config
+          repository: khaalidrafi/sensible-config
           ref: ai/main
           token: ${{ secrets.HOME_CONFIG_TOKEN }}
           path: home-config
@@ -121,7 +121,7 @@ jobs:
           GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
         run: |
           gh release download ci-inputs-v1 \
-            -R khaalidrafi/home-config \
+            -R khaalidrafi/sensible-config \
             -p suckless-submodules.tar.zst \
             -O /tmp/suckless-submodules.tar.zst --clobber
           mkdir -p system/khalid-custom
@@ -201,12 +201,12 @@ jobs:
         run: |
           tag="lab-usb-${{ github.run_id }}"
           gh release create "$tag" export/* \
-            -R khaalidrafi/home-config \
+            -R khaalidrafi/sensible-config \
             --title "Persistent lab USB image ${{ github.run_id }}" \
             --notes "12 GiB GPT/UEFI efi-raw image built by home-config-ci run ${{ github.run_id }}. Changes persist across reboots. Join the parts: cat lab-usb-efi-raw.img.zst.part-* | zstd -dc | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync. First boot needs internet for Nix Docker installation." \
             --prerelease
           {
             echo "### Persistent lab USB image"
-            echo "- release: \`$tag\` on khaalidrafi/home-config (private)"
+            echo "- release: \`$tag\` on khaalidrafi/sensible-config (private)"
             echo "- size: 12 GiB GPT/UEFI, non-volatile ext4 root"
           } >> "$GITHUB_STEP_SUMMARY"

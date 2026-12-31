@@ -1,6 +1,6 @@
 ;; -*- mode: scheme; -*-
 ;; Trimmed Guix Home environment for the persistent lab USB.
-;; Derived from khaalidrafi/home-config/home-config.scm, focused on
+;; Derived from khaalidrafi/sensible-config/home-config.scm, focused on
 ;; dwm + Emacs + Chrome + the work stack + free-model coding agents.
 
 (use-modules (gnu home)

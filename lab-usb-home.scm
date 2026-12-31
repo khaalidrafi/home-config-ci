@@ -14,7 +14,9 @@
              (gnu home services dotfiles)
              (gnu home services fontutils)
              (gnu home services shells)
-             (gnu packages node))
+             (gnu packages node)
+             (nongnu packages chrome)
+             (khalid-custom))
 
 ;; Keep tool-scoped AGENTS.md symlinks pointing at the Guix-managed
 ;; ~/.config/goose/AGENTS.md without leaking dotfiles-specific root rules.
@@ -44,8 +46,8 @@
     "bash" "fish" "inetutils"
     "python" "uv"
     "podman" "podman-compose"
-    "google-chrome-stable" "emacs-lucid"
-    "khalid-dwm" "khalid-st" "khalid-slstatus" "dmenu" "dunst"
+    "emacs-lucid"
+    "dmenu" "dunst"
     "glib:bin" "gsettings-desktop-schemas"
     "pipewire" "pulseaudio"
     "font-nerd-symbols" "font-google-noto" "font-inter"
@@ -67,9 +69,15 @@
   (home-environment
  (packages
   (append (specifications->packages %lab-home-packages)
+          ;; Packages from (khalid-custom) loaded with -L and from nonguix's
+          ;; chrome module are referenced directly: 'guix system' does not add
+          ;; -L directories to its package cache, so string specs for them
+          ;; would fail with "unknown package".
           ;; node-lts matches the bundled Node 24 runtime and avoids
           ;; conflicting with the bare "node" spec (node-latest).
-          (list node-lts)))
+          (list google-chrome-stable
+                khalid-dwm khalid-st khalid-slstatus
+                node-lts)))
 
  (services
   (append

@@ -164,7 +164,7 @@ jobs:
             guix system image \
             --image-type=efi-raw \
             --image-size=12GiB \
-            --substitute-urls="$SUBSTITUTE_URLS" \
+            --no-substitutes \
             -L "$PWD/system/khalid-custom" \
             --dry-run \
             lab-usb-system.scm

@@ -49,7 +49,7 @@
     "podman" "podman-compose"
     "emacs-lucid"
     "dmenu" "dunst"
-    "glib:bin" "gsettings-desktop-schemas"
+    "gsettings-desktop-schemas"
     "pipewire" "pulseaudio"
     "font-nerd-symbols" "font-google-noto" "font-inter"
     "font-jetbrains-mono" "font-terminus"
@@ -87,8 +87,11 @@
              (home-bash-configuration
               (aliases '(("grep" . "grep --color=auto")
                          ("ls" . "ls --color=auto")))
-              (bashrc (list (local-file "./home-config/bash/.bashrc" "bashrc")))
-              (bash-profile (list (local-file "./home-config/bash/.bash_profile" "bash_profile")))
+              ;; Use the lab-specific minimal bash init so workstation-only
+              ;; package paths are not pulled into the course USB image.
+              (bashrc (list (local-file "./lab-usb-dotfiles/.bashrc" "lab-bashrc")))
+              (bash-profile (list (local-file "./lab-usb-dotfiles/.bash_profile"
+                                              "lab-bash-profile")))
               (bash-logout (list (local-file "./home-config/bash/.bash_logout" "bash_logout")))))
 
     (service home-fish-service-type
@@ -135,9 +138,12 @@
     (service home-dotfiles-service-type
              (home-dotfiles-configuration
               (directories '("./lab-usb-dotfiles"))
+              ;; .bashrc and .bash_profile are owned by home-bash-service-type
+              ;; above; installing them twice fails with a duplicate files entry.
               (excluded '(".*~" ".*\\.swp" "/\\.git/.*" "\\.gitignore"
                           "\\.git$" ".*#.*#" "/\\.cloudflared/.*" "/cert\\.pem$"
                           ".*\\.bak.*" ".*\\.pre-.*"
+                          "/\\.bashrc$" "/\\.bash_profile$"
                           "/\\.local/bin/\\.env$" "/getgmailpass$"))))
 
     (simple-service 'agents-md-symlinks

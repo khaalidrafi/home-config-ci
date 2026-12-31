@@ -23,7 +23,7 @@
              (nongnu system linux-initrd)
              (srfi srfi-1))
 
-(use-service-modules xorg desktop nix networking shepherd base guix)
+(use-service-modules xorg desktop nix networking avahi shepherd base guix)
 (use-package-modules package-management fonts linux)
 
 ;;; Terminus font and VT-switch keymap, from khaalidrafi/sensible-config/system-config.scm.
@@ -190,11 +190,14 @@ alt keycode  70 = F12
                   "curl" "git" "xclip" "xf86-input-libinput"
                   "brightnessctl" "setxkbmap" "kbd"
                   "font-terminus" "font-jetbrains-mono" "font-nerd-symbols"
-                  "glib:bin" "gsettings-desktop-schemas"
+                  "gsettings-desktop-schemas"
                   "pipewire" "pulseaudio" "nss-certs"))
-           ;; node-lts has package name "node", so the string spec
-           ;; "node-lts" is not in Guix's package-name cache.
-           (list node-lts)
+           ;; node-lts has package name "node", and glib is hidden in Guix's
+           ;; package-name cache, so both must be referenced as package objects.
+           ;; (list <package> "bin") selects the "bin" output (Guix manual,
+           ;; "Invoking guix shell --ad-hoc" / "Packages with Multiple Outputs").
+           (list node-lts
+                 (list (@@ (gnu packages glib) glib) "bin"))
            %base-packages))
 
   (services

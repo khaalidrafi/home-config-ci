@@ -23,7 +23,7 @@ concurrency:
 
 env:
   SUBSTITUTE_URLS: https://sensible-os.github.io/sensible-packages https://ci.guix.gnu.org https://bordeaux.guix.gnu.org https://substitutes.nonguix.org
-  # brix-action's 'guix pull' installs the 3-channel profile (guix, nonguix,
+  # sensible-action's 'guix pull' installs the 3-channel profile (guix, nonguix,
   # sensible-packages) into ~/.config/guix/current and puts its bin on PATH.
   # Root's /var/guix/profiles/per-user/root/current-guix is the older binary
   # tarball profile (guix + nonguix only), so use that only for root-side
@@ -86,7 +86,7 @@ jobs:
             guix-lab-usb-
 
       - name: Install Guix
-        uses: sensible-os/brix-action@v1
+        uses: sensible-os/sensible-action@v1
         with:
           pullAfterInstall: true
           channels: |-

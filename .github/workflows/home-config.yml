@@ -59,7 +59,7 @@ jobs:
       # profile was built from, so the derivations evaluated here are the same
       # store paths the workstation expects.
       - name: Install Guix
-        uses: sensible-os/brix-action@v1
+        uses: sensible-os/sensible-action@v1
         with:
           pullAfterInstall: true
           channels: |-

@@ -189,7 +189,9 @@ jobs:
         run: |
           mkdir -p export
           zstd -T0 -3 -o export/lab-usb-efi-raw.img.zst "$IMAGE"
-          split -b 1500M export/lab-usb-efi-raw.img.zst \
+          # Smaller parts upload more reliably: GitHub's release asset endpoint
+          # returned HTTP 500 on a 1.5 GiB upload in run 52927288611.
+          split -b 750M export/lab-usb-efi-raw.img.zst \
             export/lab-usb-efi-raw.img.zst.part-
           rm -f export/lab-usb-efi-raw.img.zst
           ls -lh export/
@@ -200,11 +202,24 @@ jobs:
           GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
         run: |
           tag="lab-usb-${{ github.run_id }}"
-          gh release create "$tag" export/* \
+          gh release create "$tag" \
             -R khaalidrafi/sensible-config \
             --title "Persistent lab USB image ${{ github.run_id }}" \
             --notes "12 GiB GPT/UEFI efi-raw image built by home-config-ci run ${{ github.run_id }}. Changes persist across reboots. Join the parts: cat lab-usb-efi-raw.img.zst.part-* | zstd -dc | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync. First boot needs internet for Nix Docker installation." \
             --prerelease
+          for f in export/*; do
+            uploaded=0
+            for attempt in 1 2 3; do
+              if gh release upload "$tag" "$f" \
+                   -R khaalidrafi/sensible-config --clobber; then
+                uploaded=1
+                break
+              fi
+              echo "Upload of $f failed (attempt $attempt); retrying..."
+              sleep 15
+            done
+            [ "$uploaded" -eq 1 ] || { echo "Failed to upload $f"; exit 1; }
+          done
           {
             echo "### Persistent lab USB image"
             echo "- release: \`$tag\` on khaalidrafi/sensible-config (private)"

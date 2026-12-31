@@ -2,13 +2,12 @@
 # Retrieve the persistent lab USB image from the private
 # khaalidrafi/sensible-config release and reassemble the final 12 GiB .img.
 #
-# Requirements: bash, curl, python3, zstd (~16 GiB free disk space).
-# Authentication: a GitHub token with read access to khaalidrafi/sensible-config
-#   - exported as GITHUB_TOKEN, or
-#   - obtained from `gh auth token` if the GitHub CLI is installed and logged in.
+# Requirements: gh (GitHub CLI), curl, python3, zstd (~16 GiB free disk space).
+# Authentication: handled by `gh` — run `gh auth login --web --scopes repo` once.
+#   No manual PAT needed; the script uses `gh auth token` internally so curl
+#   can resume partial downloads.
 #
 # Usage:
-#   export GITHUB_TOKEN="ghp_..."
 #   ./get-lab-usb-image.sh
 #   ./get-lab-usb-image.sh --out-dir ~/Downloads/lab-usb
 #   ./get-lab-usb-image.sh --flash /dev/sdX      # DESTRUCTIVE: writes to USB
@@ -37,9 +36,8 @@ Options:
   --flash DEV      Write the final image to a USB device (DESTRUCTIVE, asks first)
   -h, --help       Show this help
 
-Environment:
-  GITHUB_TOKEN     GitHub PAT with access to private repo khaalidrafi/sensible-config
-                   (or use `gh auth login` to authenticate via GitHub CLI)
+Authentication:
+  Uses the GitHub CLI (`gh auth login --web --scopes repo`); no PAT to copy/paste.
 EOF
 }
 
@@ -54,17 +52,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-for cmd in curl python3; do
+for cmd in gh curl python3; do
   command -v "$cmd" >/dev/null 2>&1 || die "'$cmd' is required"
 done
 if ! command -v zstd >/dev/null 2>&1; then
   die "'zstd' is required (sudo apt install zstd / brew install zstd / dnf install zstd)"
 fi
 
-if [[ -z "${GITHUB_TOKEN:-}" ]] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-  GITHUB_TOKEN="$(gh auth token)"
-fi
-[[ -n "${GITHUB_TOKEN:-}" ]] || die "set GITHUB_TOKEN to a PAT that can read $REPO (or run 'gh auth login')"
+gh auth status >/dev/null 2>&1 \
+  || die "GitHub CLI is not logged in; run: gh auth login --web --scopes repo"
+TOKEN="$(gh auth token)" || die "could not read gh credentials"
+[[ -n "$TOKEN" ]] || die "gh auth token returned empty credentials"
 
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
@@ -73,10 +71,10 @@ trap 'rm -f "$META"' EXIT
 
 echo "==> Fetching release metadata: $REPO @ $TAG"
 curl -fsSL --retry 3 \
-  -H "Authorization: Bearer $GITHUB_TOKEN" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Accept: application/vnd.github+json" \
   "https://api.github.com/repos/$REPO/releases/tags/$TAG" -o "$META" \
-  || die "cannot read release $TAG (check token permissions and tag name)"
+  || die "cannot read release $TAG (check gh auth scopes and tag name)"
 
 python3 - "$META" "$PREFIX" > "$META.assets" <<'PY'
 import json, sys
@@ -105,7 +103,7 @@ while IFS=$'\t' read -r name size url; do
   ok=0
   for attempt in 1 2 3; do
     if curl -fL --retry 3 --retry-delay 3 -C - \
-        -H "Authorization: Bearer $GITHUB_TOKEN" \
+        -H "Authorization: Bearer $TOKEN" \
         -H "Accept: application/octet-stream" \
         -o "$dest" "$url"; then
       ok=1

@@ -11,7 +11,7 @@
              (guix channels)
              (gnu home services)
              (gnu home services guix)
-             (gnu home services dbus)
+             (gnu home services desktop)
              (gnu home services dotfiles)
              (gnu home services fontutils)
              (gnu home services shells)

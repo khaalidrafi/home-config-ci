@@ -10,7 +10,7 @@
 # Usage:
 #   ./get-lab-ventoy-iso.sh
 #   ./get-lab-ventoy-iso.sh --out-dir ~/Downloads/lab-usb
-#   ./get-lab-ventoy-iso.sh --tag lab-usb-<run-id>
+#   ./get-lab-ventoy-iso.sh --tag lab-ventoy-iso-<run-id>
 #
 # Once you have lab-usb-ventoy-iso.iso, copy it directly onto the Ventoy USB
 # data partition.  On first boot the system creates 'lab-usb-persist.dat' (8 GiB)
@@ -32,7 +32,7 @@ usage() {
 Usage: ./get-lab-ventoy-iso.sh [OPTIONS]
 
 Options:
-  --tag TAG        Release tag (default: latest lab-usb-* release)
+  --tag TAG        Release tag (default: latest lab-ventoy-iso-* release)
   --out-dir DIR    Output directory (default: current directory)
   --keep-parts     Keep the downloaded .part-* files
   -h, --help       Show this help
@@ -70,12 +70,12 @@ META="$(mktemp)"
 trap 'rm -f "$META" "$META.assets"' EXIT
 
 if [[ -z "$TAG" ]]; then
-  echo "==> Finding latest lab-usb-* release in $REPO"
+  echo "==> Finding latest lab-ventoy-iso-* release in $REPO"
   TAG="$(gh release list -R "$REPO" --json tagName \
     | python3 -c 'import json,sys
-tags = [r["tagName"] for r in json.load(sys.stdin) if r["tagName"].startswith("lab-usb-")]
+tags = [r["tagName"] for r in json.load(sys.stdin) if r["tagName"].startswith("lab-ventoy-iso-")]
 tags.sort(reverse=True)
-if not tags: sys.exit("no lab-usb-* release found")
+if not tags: sys.exit("no lab-ventoy-iso-* release found")
 print(tags[0])')" \
     || die "cannot list releases (check gh auth scopes)"
 fi

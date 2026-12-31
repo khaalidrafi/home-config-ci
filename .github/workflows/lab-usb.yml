@@ -29,6 +29,9 @@ env:
   # tarball profile (guix + nonguix only), so use that only for root-side
   # archive authorization and use plain 'guix' for all system image commands.
   ROOT_GUIX: /var/guix/profiles/per-user/root/current-guix/bin/guix
+  # 'guix system' evaluates the config in a fresh user module; expose
+  # (khalid-custom) to Guile at startup as well as via -L.
+  GUILE_LOAD_PATH: ${{ github.workspace }}/system/khalid-custom
 
 jobs:
   lab-usb:

@@ -18,6 +18,7 @@
              (guix gexp)
              (gnu services)
              (gnu packages)
+             (gnu packages node)
              (nongnu packages linux)
              (nongnu system linux-initrd)
              (srfi srfi-1))
@@ -185,12 +186,15 @@ alt keycode  70 = F12
 
   (packages
    (append (map specification->package
-                '("nix" "podman" "podman-compose" "python" "node-lts"
+                '("nix" "podman" "podman-compose" "python"
                   "curl" "git" "xclip" "xf86-input-libinput"
                   "brightnessctl" "setxkbmap" "kbd"
                   "font-terminus" "font-jetbrains-mono" "font-nerd-symbols"
                   "glib:bin" "gsettings-desktop-schemas"
                   "pipewire" "pulseaudio" "nss-certs"))
+           ;; node-lts has package name "node", so the string spec
+           ;; "node-lts" is not in Guix's package-name cache.
+           (list node-lts)
            %base-packages))
 
   (services

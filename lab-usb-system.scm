@@ -69,6 +69,19 @@ alt keycode  70 = F12
                       (list #$(file-append kbd "/bin/loadkeys")
                             #$%disable-vt-switch-map)))))))
 
+;;; Switch the active console to tty2 after mingetty starts there, so the
+;;; auto-logged-in fish session immediately runs `exec startx` -> dwm, just
+;;; like the regular Sensible system.  'kbd' is already in system packages.
+(define %boot-to-tty2-service
+  (simple-service 'boot-to-tty2 shepherd-root-service-type
+    (list (shepherd-service
+            (provision '(boot-to-tty2))
+            (requirement '(term-tty2 user-processes))
+            (one-shot? #t)
+            (documentation "Switch to tty2 at boot so fish starts startx/dwm.")
+            (start #~(make-forkexec-constructor
+                      (list #$(file-append kbd "/bin/chvt") "2")))))))
+
 ;;; One-shot first-boot install of Docker / docker-compose from Nix.
 ;;; Runs as 'khalid' so ~/.nix-profile belongs to him, and is a no-op once
 ;;; dockerd exists (the whole Nix store persists on the USB).
@@ -210,7 +223,8 @@ alt keycode  70 = F12
      (simple-service 'nix-docker shepherd-root-service-type %nix-docker-service)
      (simple-service 'modelfisher-checkout activation-service-type
                      %modelfisher-activation)
-     %disable-vt-switch-service)
+     %disable-vt-switch-service
+     %boot-to-tty2-service)
     (modify-services
          %desktop-services
        (delete gdm-service-type)

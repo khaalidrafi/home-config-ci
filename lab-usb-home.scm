@@ -56,7 +56,7 @@
     ;; Built-in free-model coding agents (sensible-packages).
     "bun-bin"
     "copilot-cli-bin"
-    "google-antigravity"
+    "google-antigravity-bin"
     "google-antigravity-ide-bin"
     "codebuddy-code-bin"
     "kilocode-bin"
@@ -121,7 +121,7 @@
                    (channel
                     (name 'sensible-packages)
                     (url "https://github.com/sensible-os/sensible-packages")
-                    (commit "e134f074c3e52908711b78065a4e57e3183e884e"))))
+                    (commit "52ab75256fabf1b03669164c88ae0f76cf643eaf"))))
 
     ;; Nix is used for Docker / docker-compose (newer than Guix's).
     (simple-service 'nix-config

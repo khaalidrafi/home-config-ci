@@ -79,7 +79,7 @@ jobs:
                   (channel
                     (name 'sensible-packages)
                     (url "https://github.com/sensible-os/sensible-packages")
-                    (commit "e134f074c3e52908711b78065a4e57e3183e884e")))
+                    (commit "52ab75256fabf1b03669164c88ae0f76cf643eaf")))
 
       - name: Authorize sensible-packages substitutes
         run: |

@@ -43,15 +43,16 @@ jobs:
           submodules: false
           persist-credentials: false
 
+      # Plain git clone: actions/checkout's auth-removal step runs
+      # 'git submodule foreach' and fails on dotfiles' local-only .emacs.d
+      # gitlink, which has no .gitmodules entry.
       - name: Checkout private dotfiles
-        uses: actions/checkout@v4
-        with:
-          repository: khaalidrafi/dotfiles
-          ref: main
-          token: ${{ secrets.HOME_CONFIG_TOKEN }}
-          path: dotfiles-src
-          submodules: false
-          persist-credentials: false
+        env:
+          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+        run: |
+          git clone --depth 1 \
+            "https://x-access-token:${GH_TOKEN}@github.com/khaalidrafi/dotfiles.git" \
+            dotfiles-src
 
       - name: Checkout modelfisher
         uses: actions/checkout@v4

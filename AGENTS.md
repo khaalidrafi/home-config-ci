@@ -15,10 +15,30 @@ limit while public repos run Actions without that cap.
 ## Invariants
 - Never commit secrets or private source here; the token lives only in
   repository Actions secrets.
-- Every submodule in home-config is local-only (custom suckless commits and
-  the secret-tracking `dotfiles`); CI stages empty placeholders for them.
+- In `khaalidrafi/dotfiles`, the `.emacs.d` gitlink tracks the private repo
+  `khaalidrafi/khalidmacs`.  There is no `.gitmodules`, so `actions/checkout`
+  submodule cleanup fails; clone `khalidmacs` explicitly when Emacs config is
+  needed.  Other submodules (custom suckless commits) are local-only and CI
+  stages empty placeholders for them.
 - The Guix channel list here must stay in sync with
   `khaalidrafi/home-config/.github/workflows/home-config.yml`.
+
+## Verify package names and module names before using them
+- **Always verify a package or its module's name before using it.**  Never
+  guess a package spec, Scheme variable, service type, or `use-modules` entry.
+  Check the exact pinned channel sources (`guix`, `nonguix`, `sensible-packages`,
+  `khalid-custom`) for the defining `define`/`define-public`, its `#:export`
+  list, and the package's `(name "...")` field before adding it to a config.
+- Guix resolves string specs by `(package-name ...)`, not by Scheme variable
+  name.  When the variable differs from the package name (for example
+  `node-lts` has `(name "node")`), reference the imported Scheme variable
+  directly instead of putting `"node-lts"` in `specifications->packages` /
+  `map specification->package`.
+- `guix system` does not reliably expose `-L` directories to Guile's config
+  loader or to the package-name cache; set `GUILE_LOAD_PATH` for custom modules
+  and import custom/nonguix packages as variables rather than string specs.
+- Run a static preflight over every `use-modules`, service type, and package
+  spec against the pinned channel trees before dispatching an image build.
 
 ## Lab USB image
 - `.github/workflows/lab-usb.yml` — `workflow_dispatch` only; builds a persistent

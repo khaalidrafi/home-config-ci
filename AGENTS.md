@@ -19,3 +19,12 @@ limit while public repos run Actions without that cap.
   the secret-tracking `dotfiles`); CI stages empty placeholders for them.
 - The Guix channel list here must stay in sync with
   `khaalidrafi/home-config/.github/workflows/home-config.yml`.
+
+## Lab USB image
+- `.github/workflows/lab-usb.yml` — `workflow_dispatch` only; builds a persistent
+  GPT/UEFI `efi-raw` image from `lab-usb-system.scm` + `lab-usb-home.scm`.
+- `lab-usb-system.scm` includes `lab-usb-home.scm` and expects `system/khalid-custom`
+  (restored from `ci-inputs-v1`), `modelfisher-src`, `home-config/` and
+  `lab-usb-dotfiles/` in the checkout root.
+- The image is published as a private release on `khaalidrafi/home-config`;
+  never upload it as an Actions artifact or to the public repo.

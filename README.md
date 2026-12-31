@@ -15,3 +15,8 @@ Public GitHub Actions runner for the private `khaalidrafi/home-config` repositor
   local-only submodules, and runs the dry-run evaluation (`full_build=true`
   also runs the full `guix home build`, which needs the real submodule
   sources and is not expected to pass with placeholders).
+
+- **Lab USB workflow**: `.github/workflows/lab-usb.yml` builds a persistent
+  12 GiB GPT/UEFI image (`lab-usb-system.scm`, `lab-usb-home.scm`) and publishes
+  it privately on `khaalidrafi/home-config`.  `dry_run: true` validates the
+  Guix configuration without building.

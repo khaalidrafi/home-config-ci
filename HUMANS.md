@@ -34,3 +34,12 @@ private `khaalidrafi/home-config` repository.
   `khaalidrafi/home-config`; rotating it requires updating the repository
   secret.
 - Keep the channel list in sync with home-config's workflow.
+
+## Lab USB image
+
+`lab-usb.yml` builds a 12 GiB `efi-raw` GPT disk image (ESP + ext4 ROOT,
+`volatile-root? #f`) so edits, packages, Guix generations and Docker/Nix state
+persist across reboots on a 16 GB pendrive.  The system and home configs are
+trimmed from `khaalidrafi/home-config`: dwm + Emacs + Chrome, the work stack,
+free-model coding agents from `sensible-packages`, filtered dotfiles, the
+ModelFisher stack, and Nix-provided Docker installed on first boot.

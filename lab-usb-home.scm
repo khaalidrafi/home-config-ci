@@ -1,0 +1,151 @@
+;; -*- mode: scheme; -*-
+;; Trimmed Guix Home environment for the persistent lab USB.
+;; Derived from khaalidrafi/home-config/home-config.scm, focused on
+;; dwm + Emacs + Chrome + the work stack + free-model coding agents.
+
+(use-modules (gnu home)
+             (gnu packages)
+             (gnu services)
+             (guix gexp)
+             (guix modules)
+             (guix channels)
+             (gnu home services)
+             (gnu home services guix)
+             (gnu home services dotfiles)
+             (gnu home services fontutils)
+             (gnu home services shells)
+             (gnu packages node))
+
+;; Keep tool-scoped AGENTS.md symlinks pointing at the Guix-managed
+;; ~/.config/goose/AGENTS.md without leaking dotfiles-specific root rules.
+(define %agents-md-symlink-activation
+  (with-imported-modules (source-module-closure '((guix build utils)))
+    #~(begin
+        (use-modules (guix build utils))
+        (let ((source (string-append (getenv "HOME") "/.config/goose/AGENTS.md")))
+          (for-each
+           (lambda (relative)
+             (let ((target (string-append (getenv "HOME") "/" relative)))
+               (mkdir-p (dirname target))
+               (when (catch 'system-error
+                       (lambda () (lstat target) #t)
+                       (lambda _ #f))
+                 (delete-file target))
+               (when (file-exists? source)
+                 (symlink source target))))
+           '(".codebuddy/AGENTS.md"
+             ".config/goose/AGENTS.org"
+             ".config/opencode/AGENTS.md"))))))
+
+(define %lab-home-packages
+  '("fd" "ripgrep" "github-cli"
+    "git" "curl" "jq" "htop" "du-dust" "unzip" "tmux"
+    "gnupg" "pinentry" "openssh" "nss-certs"
+    "bash" "fish" "inetutils"
+    "python" "uv"
+    "podman" "podman-compose"
+    "google-chrome-stable" "emacs-lucid"
+    "khalid-dwm" "khalid-st" "khalid-slstatus" "dmenu" "dunst"
+    "glib:bin" "gsettings-desktop-schemas"
+    "pipewire" "pulseaudio"
+    "font-nerd-symbols" "font-google-noto" "font-inter"
+    "font-jetbrains-mono" "font-terminus"
+    ;; Built-in free-model coding agents (sensible-packages).
+    "bun-bin"
+    "copilot-cli-bin"
+    "google-antigravity"
+    "google-antigravity-ide-bin"
+    "codebuddy-code-bin"
+    "kilocode-bin"
+    "opencode2-bin"
+    ;; Kept by Owner order.
+    "cua-driver-bin"
+    "cloudflared"
+    "lark-cli-bin"))
+
+(define %lab-home
+  (home-environment
+ (packages
+  (append (specifications->packages %lab-home-packages)
+          ;; node-lts matches the bundled Node 24 runtime and avoids
+          ;; conflicting with the bare "node" spec (node-latest).
+          (list node-lts)))
+
+ (services
+  (append
+   (list
+    (service home-bash-service-type
+             (home-bash-configuration
+              (aliases '(("grep" . "grep --color=auto")
+                         ("ls" . "ls --color=auto")))
+              (bashrc (list (local-file "./home-config/bash/.bashrc" "bashrc")))
+              (bash-profile (list (local-file "./home-config/bash/.bash_profile" "bash_profile")))
+              (bash-logout (list (local-file "./home-config/bash/.bash_logout" "bash_logout")))))
+
+    (service home-fish-service-type
+             (home-fish-configuration
+              (config (list (local-file "./home-config/fish/config.fish" "config.fish")))))
+
+    (simple-service 'fish-prompt
+                    home-xdg-configuration-files-service-type
+                    `(("fish/functions/fish_prompt.fish"
+                       ,(local-file "./home-config/fish/fish_prompt.fish"))))
+
+    ;; Channels match the CI pins so 'guix pull' on the USB reproduces this image.
+    (service home-channels-service-type
+             (list (channel
+                    (name 'nonguix)
+                    (url "https://gitlab.com/nonguix/nonguix")
+                    (commit "2bd10bd1021455050cd0889e265ed715b9c872d6")
+                    (introduction
+                     (make-channel-introduction
+                      "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
+                      (openpgp-fingerprint
+                       "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))
+                   (channel
+                    (name 'guix)
+                    (url "https://github.com/sensible-os/sensible.git")
+                    (commit "34e9e6c6c42df1e6562c62ee5da762a532417d17"))
+                   (channel
+                    (name 'sensible-packages)
+                    (url "https://github.com/sensible-os/sensible-packages")
+                    (commit "e134f074c3e52908711b78065a4e57e3183e884e"))))
+
+    ;; Nix is used for Docker / docker-compose (newer than Guix's).
+    (simple-service 'nix-config
+                    home-xdg-configuration-files-service-type
+                    `(("nix/nix.conf"
+                       ,(plain-file "nix-config.conf"
+                                    "experimental-features = nix-command flakes\n"))
+                      ("nixpkgs/config.nix"
+                       ,(plain-file "nixpkgs-config.nix"
+                                    "{ allowUnfree = true; }\n"))))
+
+    ;; Only the dotfiles relevant to the included programs are staged by CI
+    ;; into ./lab-usb-dotfiles (see .github/workflows/lab-usb.yml).
+    (service home-dotfiles-service-type
+             (home-dotfiles-configuration
+              (directories '("./lab-usb-dotfiles"))
+              (excluded '(".*~" ".*\\.swp" "/\\.git/.*" "\\.gitignore"
+                          "\\.git$" ".*#.*#" "/\\.cloudflared/.*" "/cert\\.pem$"
+                          ".*\\.bak.*" ".*\\.pre-.*"
+                          "/\\.local/bin/\\.env$" "/getgmailpass$"))))
+
+    (simple-service 'agents-md-symlinks
+                    home-activation-service-type
+                    %agents-md-symlink-activation)
+
+    (simple-service 'additional-fonts-service
+                    home-fontconfig-service-type
+                    (list "~/.local/share/fonts"
+                          '(alias
+                            (family "sans-serif")
+                            (prefer (family "Noto Sans")
+                                    (family "Symbols Nerd Font")))
+                          '(alias
+                            (family "monospace")
+                            (prefer (family "JetBrains Mono")
+                                    (family "Symbols Nerd Font Mono")))))
+
+    (service home-dbus-service-type))
+   %base-home-services))))

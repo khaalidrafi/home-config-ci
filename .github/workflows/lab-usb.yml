@@ -1,0 +1,196 @@
+name: lab USB image
+
+# Builds a persistent GPT/UEFI Guix System disk image for the lab PC from
+# khaalidrafi/home-config, using HOME_CONFIG_TOKEN to read the private
+# home-config and dotfiles repos.  The finished image is published privately
+# on khaalidrafi/home-config (never as a public release or Actions artifact).
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Validate the configuration without building the image"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-usb-image
+  cancel-in-progress: true
+
+env:
+  SUBSTITUTE_URLS: https://sensible-os.github.io/sensible-packages https://ci.guix.gnu.org https://bordeaux.guix.gnu.org https://substitutes.nonguix.org
+  GUIX: /var/guix/profiles/per-user/root/current-guix/bin/guix
+
+jobs:
+  lab-usb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout home-config-ci
+        uses: actions/checkout@v4
+
+      - name: Checkout private home-config
+        uses: actions/checkout@v4
+        with:
+          repository: khaalidrafi/home-config
+          ref: ai/main
+          token: ${{ secrets.HOME_CONFIG_TOKEN }}
+          path: home-config
+          submodules: false
+          persist-credentials: false
+
+      - name: Checkout private dotfiles
+        uses: actions/checkout@v4
+        with:
+          repository: khaalidrafi/dotfiles
+          ref: main
+          token: ${{ secrets.HOME_CONFIG_TOKEN }}
+          path: dotfiles-src
+          submodules: false
+          persist-credentials: false
+
+      - name: Checkout modelfisher
+        uses: actions/checkout@v4
+        with:
+          repository: khaalidrafi/modelfisher
+          ref: ai/main
+          path: modelfisher-src
+          persist-credentials: false
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      # Download cache only: never restore /gnu/store from a cache.
+      - name: Guix download cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/guix
+          key: guix-lab-usb-${{ github.sha }}
+          restore-keys: |
+            guix-lab-usb-
+
+      - name: Install Guix
+        uses: sensible-os/brix-action@v1
+        with:
+          pullAfterInstall: true
+          channels: |-
+            (list (channel
+                    (name 'nonguix)
+                    (url "https://gitlab.com/nonguix/nonguix")
+                    (commit "2bd10bd1021455050cd0889e265ed715b9c872d6")
+                    (introduction
+                     (make-channel-introduction
+                      "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
+                      (openpgp-fingerprint
+                       "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))
+                  (channel
+                    (name 'guix)
+                    (url "https://github.com/sensible-os/sensible.git")
+                    (commit "34e9e6c6c42df1e6562c62ee5da762a532417d17"))
+                  (channel
+                    (name 'sensible-packages)
+                    (url "https://github.com/sensible-os/sensible-packages")
+                    (commit "e134f074c3e52908711b78065a4e57e3183e884e")))
+
+      - name: Authorize sensible-packages substitutes
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/sensible-os/sensible-packages/ai/main/.guix-substitutes.pub \
+            -o /tmp/sensible.pub
+          sudo -E "$GUIX" archive --authorize < /tmp/sensible.pub
+
+      # The custom suckless packages (khalid-dwm, khalid-st, khalid-slstatus)
+      # and their (khalid-custom) module live in the private release asset.
+      - name: Restore local submodule sources
+        env:
+          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+        run: |
+          gh release download ci-inputs-v1 \
+            -R khaalidrafi/home-config \
+            -p suckless-submodules.tar.zst \
+            -O /tmp/suckless-submodules.tar.zst --clobber
+          mkdir -p system/khalid-custom
+          tar --zstd -xf /tmp/suckless-submodules.tar.zst \
+            -C system/khalid-custom
+
+      # Stage only the dotfiles relevant to the included programs.  Secrets
+      # (.ssh, .cloudflared, cert.pem, .local/bin/.env, getgmailpass, mail/XMPP
+      # configs) are never copied into the image.
+      - name: Stage filtered dotfiles
+        run: |
+          mkdir -p lab-usb-dotfiles/.gnupg \
+                   lab-usb-dotfiles/.config \
+                   lab-usb-dotfiles/.local/bin \
+                   lab-usb-dotfiles/.local/share
+          cp -a dotfiles-src/.gnupg/gpg-agent.conf lab-usb-dotfiles/.gnupg/ 2>/dev/null || true
+          for d in dunst goose opencode; do
+            if [ -d "dotfiles-src/.config/$d" ]; then
+              cp -a "dotfiles-src/.config/$d" lab-usb-dotfiles/.config/
+            fi
+          done
+          cp -a dotfiles-src/.local/share/fonts lab-usb-dotfiles/.local/share/ 2>/dev/null || true
+          cp -a dotfiles-src/.local/bin/startdwm \
+                dotfiles-src/.local/bin/xdg-open \
+                lab-usb-dotfiles/.local/bin/
+          # Remove symlinks and secret-bearing files from staged config dirs.
+          find lab-usb-dotfiles -type l -delete
+          find lab-usb-dotfiles \( -name '.env' -o -name '*.pem' -o -name 'AGENTS.md' \) -delete
+          echo '--- staged dotfiles ---'
+          find lab-usb-dotfiles -maxdepth 4 | sort
+
+      - name: Validate image configuration (dry run)
+        run: |
+          sudo -E "$GUIX" system image \
+            --image-type=efi-raw \
+            --image-size=12GiB \
+            --substitute-urls="$SUBSTITUTE_URLS" \
+            -L system/khalid-custom \
+            --dry-run \
+            lab-usb-system.scm
+
+      - name: Build persistent lab USB image
+        if: ${{ !inputs.dry_run }}
+        run: |
+          sudo -E "$GUIX" system image \
+            --image-type=efi-raw \
+            --image-size=12GiB \
+            --substitute-urls="$SUBSTITUTE_URLS" \
+            -L system/khalid-custom \
+            lab-usb-system.scm > /tmp/image-path.txt
+          IMAGE=$(tail -n 1 /tmp/image-path.txt)
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          ls -lh "$IMAGE"
+          df -h /
+
+      - name: Compress and split image
+        if: ${{ !inputs.dry_run }}
+        run: |
+          mkdir -p export
+          zstd -T0 -3 -o export/lab-usb-efi-raw.img.zst "$IMAGE"
+          split -b 1500M export/lab-usb-efi-raw.img.zst \
+            export/lab-usb-efi-raw.img.zst.part-
+          rm -f export/lab-usb-efi-raw.img.zst
+          ls -lh export/
+
+      - name: Publish to private home-config release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+        run: |
+          tag="lab-usb-${{ github.run_id }}"
+          gh release create "$tag" export/* \
+            -R khaalidrafi/home-config \
+            --title "Persistent lab USB image ${{ github.run_id }}" \
+            --notes "12 GiB GPT/UEFI efi-raw image built by home-config-ci run ${{ github.run_id }}. Changes persist across reboots. Join the parts: cat lab-usb-efi-raw.img.zst.part-* | zstd -dc | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync. First boot needs internet for Nix Docker installation." \
+            --prerelease
+          {
+            echo "### Persistent lab USB image"
+            echo "- release: \`$tag\` on khaalidrafi/home-config (private)"
+            echo "- size: 12 GiB GPT/UEFI, non-volatile ext4 root"
+          } >> "$GITHUB_STEP_SUMMARY"

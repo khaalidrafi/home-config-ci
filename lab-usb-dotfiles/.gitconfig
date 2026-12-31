@@ -1,0 +1,9 @@
+[user]
+    name = Khalid Rafi
+    email = khaalidrafi@gmail.com
+[init]
+    defaultBranch = main
+[core]
+    editor = emacs -nw
+[credential]
+    helper = store

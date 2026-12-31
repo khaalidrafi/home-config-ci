@@ -127,6 +127,11 @@ jobs:
           mkdir -p system/khalid-custom
           tar --zstd -xf /tmp/suckless-submodules.tar.zst \
             -C system/khalid-custom
+          # The release asset holds only the local-only suckless source trees;
+          # the (khalid-custom), (dsh-modules) and (bcon-crates) Scheme modules
+          # are tracked in home-config and must sit alongside them.
+          cp -a home-config/system/khalid-custom/*.scm system/khalid-custom/
+          ls -la system/khalid-custom
 
       # Stage only the dotfiles relevant to the included programs.  Secrets
       # (.ssh, .cloudflared, cert.pem, .local/bin/.env, getgmailpass, mail/XMPP

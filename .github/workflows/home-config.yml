@@ -14,7 +14,12 @@ on:
         required: true
         default: "ai/main"
       full_build:
-        description: "Build, reconfigure, and publish the home environment"
+        description: "Build, reconfigure, and publish the home environment and pulled Guix profile"
+        type: boolean
+        required: false
+        default: false
+      build_system:
+        description: "Build and publish the system closure for system-config.scm"
         type: boolean
         required: false
         default: false
@@ -139,6 +144,17 @@ jobs:
               -L system/khalid-custom home-config.scm
           test "$(readlink -f "$HOME/.guix-home")" = "$HOME_PATH"
 
+      # The runner signs with a freshly generated key per run; ship its public
+      # half with the release so the workstation can authorize it before
+      # importing any exported closure.
+      - name: Export CI signing key
+        if: ${{ inputs.full_build || inputs.build_system }}
+        run: |
+          mkdir -p export
+          sha="${{ steps.config.outputs.short_sha }}"
+          sudo cat /etc/guix/signing-key.pub \
+            > "export/sensible-config-$sha-signing-key.pub"
+
       # The result is the whole home environment closure, exported as a single
       # zstd nar stream and split under GitHub's 2GB per-asset release limit.
       - name: Export home environment closure
@@ -152,11 +168,6 @@ jobs:
           sudo /var/guix/profiles/per-user/root/current-guix/bin/guix archive \
             --export -r "$HOME_PATH" \
             | zstd -T0 -3 -o "$prefix.nar.zst"
-          # The runner signs with a freshly generated key per run; ship its
-          # public half with the release so the workstation can authorize it
-          # before importing.
-          sudo cat /etc/guix/signing-key.pub \
-            > "export/sensible-config-$sha-signing-key.pub"
           split -b 1500M "$prefix.nar.zst" "$prefix.nar.zst.part-"
           rm -f "$prefix.nar.zst"
           ls -lh export/
@@ -177,8 +188,33 @@ jobs:
           rm -f "$prefix.nar.zst"
           ls -lh export/
 
+      - name: Build system closure
+        if: ${{ inputs.build_system }}
+        working-directory: home-config
+        run: |
+          out="$(env -u GUIX_PACKAGE_PATH \
+            GUILE_LOAD_PATH="$PWD/system/khalid-custom" \
+            guix system build --no-grafts \
+              --substitute-urls="$SUBSTITUTE_URLS" \
+              -L system/khalid-custom system-config.scm)"
+          printf '%s\n' "$out"
+          echo "SYSTEM_PATH=$out" >> "$GITHUB_ENV"
+
+      - name: Export system closure
+        if: ${{ inputs.build_system }}
+        run: |
+          mkdir -p export
+          sha="${{ steps.config.outputs.short_sha }}"
+          prefix="export/sensible-config-$sha-system"
+          sudo /var/guix/profiles/per-user/root/current-guix/bin/guix archive \
+            --export -r "$SYSTEM_PATH" \
+            | zstd -T0 -3 -o "$prefix.nar.zst"
+          split -b 1500M "$prefix.nar.zst" "$prefix.nar.zst.part-"
+          rm -f "$prefix.nar.zst"
+          ls -lh export/
+
       - name: Publish home environment archive
-        if: ${{ inputs.full_build }}
+        if: ${{ inputs.full_build || inputs.build_system }}
         env:
           GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
         run: |
@@ -186,14 +222,15 @@ jobs:
           tag="sensible-config-$sha-run-${{ github.run_id }}"
           gh release create "$tag" export/* \
             -R khaalidrafi/sensible-config \
-            --title "Sensible config @ $sha: home environment + Guix profile (run ${{ github.run_id }})" \
-            --notes "CI result for khaalidrafi/sensible-config at $sha, built by home-config-ci run ${{ github.run_id }}. Assets: sensible-config-$sha-home-environment.nar.zst.part-* (home environment closure, store path ${{ env.HOME_PATH }}), sensible-config-$sha-guix-profile.nar.zst.part-* (pulled Guix profile closure, store path ${{ env.GUIX_PROFILE_PATH }}), and sensible-config-$sha-signing-key.pub (authorize this key before importing)." \
+            --title "Sensible config @ $sha CI artifacts (run ${{ github.run_id }})" \
+            --notes "CI result for khaalidrafi/sensible-config at $sha, built by home-config-ci run ${{ github.run_id }}. Artifacts present depend on the requested build: sensible-config-$sha-home-environment.nar.zst.part-* (home environment closure, store path ${{ env.HOME_PATH }}), sensible-config-$sha-guix-profile.nar.zst.part-* (pulled Guix profile closure, store path ${{ env.GUIX_PROFILE_PATH }}), sensible-config-$sha-system.nar.zst.part-* (system closure, store path ${{ env.SYSTEM_PATH }}), and sensible-config-$sha-signing-key.pub (authorize this key before importing)." \
             --prerelease
           {
-            echo "### Home environment result"
+            echo "### CI result"
             echo "- config revision: \`$sha\`"
             echo "- home environment store path: \`${{ env.HOME_PATH }}\`"
             echo "- guix profile store path: \`${{ env.GUIX_PROFILE_PATH }}\`"
+            echo "- system store path: \`${{ env.SYSTEM_PATH }}\`"
             echo "- release: \`$tag\` on khaalidrafi/sensible-config"
             echo "Load locally:"
             echo '```sh'
@@ -201,5 +238,6 @@ jobs:
             echo "sudo /run/current-system/profile/bin/guix archive --authorize < sensible-config-$sha-signing-key.pub"
             echo "cat sensible-config-$sha-home-environment.nar.zst.part-* | zstd -dc | guix archive --import"
             echo "cat sensible-config-$sha-guix-profile.nar.zst.part-* | zstd -dc | guix archive --import"
+            echo "cat sensible-config-$sha-system.nar.zst.part-* | zstd -dc | guix archive --import"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -154,6 +154,21 @@ jobs:
           rm -f export/home-environment.nar.zst
           ls -lh export/
 
+      # Export the pulled Guix profile too, so the workstation can evaluate
+      # configs against the pinned channels without running `guix pull`.
+      - name: Export Guix profile closure
+        if: ${{ inputs.full_build }}
+        run: |
+          guix_profile="$(readlink -f /var/guix/profiles/per-user/root/current-guix)"
+          echo "GUIX_PROFILE_PATH=$guix_profile" >> "$GITHUB_ENV"
+          sudo /var/guix/profiles/per-user/root/current-guix/bin/guix archive \
+            --export -r "$guix_profile" \
+            | zstd -T0 -3 -o export/guix-profile.nar.zst
+          split -b 1500M export/guix-profile.nar.zst \
+            export/guix-profile.nar.zst.part-
+          rm -f export/guix-profile.nar.zst
+          ls -lh export/
+
       - name: Publish home environment archive
         if: ${{ inputs.full_build }}
         env:
@@ -163,16 +178,18 @@ jobs:
           gh release create "$tag" export/* \
             -R khaalidrafi/sensible-config \
             --title "Home environment CI result ${{ github.run_id }}" \
-            --notes "Closure of ${{ env.HOME_PATH }} built by home-config-ci run ${{ github.run_id }}. Authorize signing-key.pub, then import the concatenated parts with guix archive --import." \
+            --notes "Closure of ${{ env.HOME_PATH }} plus Guix profile ${{ env.GUIX_PROFILE_PATH }} built by home-config-ci run ${{ github.run_id }}. Authorize signing-key.pub, then import the concatenated parts with guix archive --import." \
             --prerelease
           {
             echo "### Home environment result"
             echo "- store path: \`${{ env.HOME_PATH }}\`"
+            echo "- guix profile: \`${{ env.GUIX_PROFILE_PATH }}\`"
             echo "- release: \`$tag\` on khaalidrafi/sensible-config"
             echo "Load locally:"
             echo '```sh'
-            echo "gh release download $tag -R khaalidrafi/sensible-config -p 'home-environment.nar.zst.part-*' -p signing-key.pub"
+            echo "gh release download $tag -R khaalidrafi/sensible-config -p 'home-environment.nar.zst.part-*' -p 'guix-profile.nar.zst.part-*' -p signing-key.pub"
             echo "sudo /run/current-system/profile/bin/guix archive --authorize < signing-key.pub"
             echo "cat home-environment.nar.zst.part-* | zstd -dc | guix archive --import"
+            echo "cat guix-profile.nar.zst.part-* | zstd -dc | guix archive --import"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

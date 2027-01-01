@@ -69,18 +69,29 @@ alt keycode  70 = F12
                       (list #$(file-append kbd "/bin/loadkeys")
                             #$%disable-vt-switch-map)))))))
 
-;;; Switch the active console to tty2 after mingetty starts there, so the
-;;; auto-logged-in fish session immediately runs `exec startx` -> dwm, just
-;;; like the regular Sensible system.  'kbd' is already in system packages.
-(define %boot-to-tty2-service
-  (simple-service 'boot-to-tty2 shepherd-root-service-type
-    (list (shepherd-service
-            (provision '(boot-to-tty2))
-            (requirement '(term-tty2 user-processes))
-            (one-shot? #t)
-            (documentation "Switch to tty2 at boot so fish starts startx/dwm.")
-            (start #~(make-forkexec-constructor
-                      (list #$(file-append kbd "/bin/chvt") "2")))))))
+;;; Greetd auto-login on tty2, keeping only bcon itself disabled (from
+;;; khaalidrafi/sensible-config/system-config.scm).  'terminal-switch #t'
+;;; makes greetd switch the active console to tty2 at boot; the login session
+;;; is bash -l -> exec fish -> config.fish -> exec startx -> dwm.
+;;;
+;;; bcon session stays commented out:
+;;; (define %bcon-session-script
+;;;   (program-file "bcon-session"
+;;;     #~(begin
+;;;         (execl #$(file-append bcon "/bin/bcon") "bcon"))))
+(define %tty2-greetd-service
+  (service greetd-service-type
+    (greetd-configuration
+      (allow-empty-passwords? #f)
+      (greeter-supplementary-groups '("video"))
+      (terminals
+        (list
+          (greetd-terminal-configuration
+            (terminal-vt "2")
+            (terminal-switch #t)
+            (extra-shepherd-requirement '(elogind))
+            (initial-session-user "khalid")
+            (initial-session-command (greetd-user-session))))))))
 
 ;;; One-shot first-boot install of Docker / docker-compose from Nix.
 ;;; Runs as 'khalid' so ~/.nix-profile belongs to him, and is a no-op once
@@ -218,23 +229,24 @@ alt keycode  70 = F12
     (list
      (service guix-home-service-type `(("khalid" ,%lab-home)))
      (service startx-command-service-type)
+     %tty2-greetd-service
      (service nix-service-type)
      %nix-docker-bootstrap-service
      (simple-service 'nix-docker shepherd-root-service-type %nix-docker-service)
      (simple-service 'modelfisher-checkout activation-service-type
                      %modelfisher-activation)
-     %disable-vt-switch-service
-     %boot-to-tty2-service)
+     %disable-vt-switch-service)
     (modify-services
          %desktop-services
        (delete gdm-service-type)
        (delete avahi-service-type)
 
        ;; tty1: auto-login -> fish -> emacs -nw
-       ;; tty2: auto-login -> fish -> startx -> dwm
+       ;; tty2: owned by greetd (%tty2-greetd-service above), which switches
+       ;;       to VT2 at boot and runs fish -> startx -> dwm
        (mingetty-service-type config =>
                               (if (member (mingetty-configuration-tty config)
-                                          '("tty1" "tty2"))
+                                          '("tty1"))
                                   (mingetty-configuration
                                    (inherit config)
                                    (auto-login "khalid")

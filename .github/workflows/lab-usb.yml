@@ -179,10 +179,10 @@ jobs:
       - name: Compress image
         if: ${{ !inputs.dry_run }}
         run: |
-          zstd -T0 -6 --long=27 "$IMAGE" -o "$IMAGE.zst"
-          rm -f "$IMAGE"
-          echo "COMPRESSED_IMAGE=$IMAGE.zst" >> "$GITHUB_ENV"
-          ls -lh "$IMAGE.zst"
+          COMPRESSED_IMAGE="$RUNNER_TEMP/lab-usb-efi-raw-${{ github.run_id }}.img.zst"
+          zstd -T0 -6 --long=27 "$IMAGE" -o "$COMPRESSED_IMAGE"
+          echo "COMPRESSED_IMAGE=$COMPRESSED_IMAGE" >> "$GITHUB_ENV"
+          ls -lh "$COMPRESSED_IMAGE"
           df -h /
 
       - name: Upload compressed image directly to private Google Drive

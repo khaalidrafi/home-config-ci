@@ -1,0 +1,68 @@
+name: publish lab USB image to Drive
+
+# Reassembles an existing lab-usb-* GitHub Release and uploads the single
+# 12 GiB .img directly to the private Google Drive folder via the resumable
+# API.  No Guix rebuild, no public link.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag on khaalidrafi/sensible-config"
+        type: string
+        required: true
+        default: "lab-usb-53244245995"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-usb-drive-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout home-config-ci
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - name: Download and reassemble release parts
+        env:
+          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p export
+          gh release download "$TAG" \
+            -R khaalidrafi/sensible-config \
+            -D export \
+            -p 'lab-usb-efi-raw.img.zst.part-*'
+          cat export/lab-usb-efi-raw.img.zst.part-* > export/lab-usb-efi-raw.img.zst
+          zstd -t export/lab-usb-efi-raw.img.zst
+          zstd -d --rm -T0 export/lab-usb-efi-raw.img.zst
+          rm -f export/lab-usb-efi-raw.img.zst.part-*
+          IMAGE="$PWD/export/lab-usb-efi-raw.img"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          ls -lh "$IMAGE"
+
+      - name: Upload image directly to private Google Drive
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+          GDRIVE_FILE_NAME: lab-usb-efi-raw-${{ inputs.tag }}.img
+        run: |
+          pip install --quiet google-api-python-client google-auth
+          python3 upload-iso-to-drive.py "$IMAGE" | tee /tmp/gdrive-upload.out
+          {
+            echo "### Private Drive upload: ${{ inputs.tag }}"
+            echo "- Drive link: $(grep '^drive_link=' /tmp/gdrive-upload.out | cut -d= -f2-)"
+            echo "- File ID: $(grep '^drive_file_id=' /tmp/gdrive-upload.out | cut -d= -f2-)"
+          } >> "$GITHUB_STEP_SUMMARY"

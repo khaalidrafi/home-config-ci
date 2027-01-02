@@ -3,7 +3,7 @@ name: lab USB image
 # Builds a persistent GPT/UEFI Guix System disk image for the lab PC from
 # khaalidrafi/sensible-config, using HOME_CONFIG_TOKEN to read the private
 # sensible-config and dotfiles repos.  The finished image is published privately
-# on khaalidrafi/sensible-config (never as a public release or Actions artifact).
+# Uploaded directly to Google Drive via the resumable API (no splitting, no public link).
 
 on:
   workflow_dispatch:
@@ -176,47 +176,21 @@ jobs:
           ls -lh "$IMAGE"
           df -h /
 
-      - name: Compress and split image
-        if: ${{ !inputs.dry_run }}
-        run: |
-          mkdir -p export
-          zstd -T0 -3 -o export/lab-usb-efi-raw.img.zst "$IMAGE"
-          # Smaller parts upload more reliably: GitHub's release asset endpoint
-          # returned HTTP 500 on a 1.5 GiB upload in run 52927288611.
-          split -b 750M export/lab-usb-efi-raw.img.zst \
-            export/lab-usb-efi-raw.img.zst.part-
-          rm -f export/lab-usb-efi-raw.img.zst
-          ls -lh export/
-
-      - name: Publish to private home-config release
+      - name: Upload image directly to private Google Drive
         if: ${{ !inputs.dry_run }}
         env:
-          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+          GDRIVE_FILE_NAME: lab-usb-efi-raw-${{ github.run_id }}.img
         run: |
-          tag="lab-usb-${{ github.run_id }}"
-          gh release create "$tag" \
-            -R khaalidrafi/sensible-config \
-            --title "Persistent lab USB image ${{ github.run_id }}" \
-            --notes "12 GiB GPT/UEFI efi-raw image built by home-config-ci run ${{ github.run_id }}. Changes persist across reboots. Easiest: download get-lab-usb-image.sh from this release and run it with GITHUB_TOKEN set. Manual: cat lab-usb-efi-raw.img.zst.part-* | zstd -dc | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync. First boot needs internet for Nix Docker installation." \
-            --prerelease
-          sed "s/^TAG=\"lab-usb-52934595388\"/TAG=\"$tag\"/" \
-            get-lab-usb-image.sh > export/get-lab-usb-image.sh
-          chmod +x export/get-lab-usb-image.sh
-          for f in export/get-lab-usb-image.sh export/lab-usb-efi-raw.img.zst.part-*; do
-            uploaded=0
-            for attempt in 1 2 3; do
-              if gh release upload "$tag" "$f" \
-                   -R khaalidrafi/sensible-config --clobber; then
-                uploaded=1
-                break
-              fi
-              echo "Upload of $f failed (attempt $attempt); retrying..."
-              sleep 15
-            done
-            [ "$uploaded" -eq 1 ] || { echo "Failed to upload $f"; exit 1; }
-          done
+          pip install --quiet google-api-python-client google-auth
+          python3 upload-iso-to-drive.py "$IMAGE" | tee /tmp/gdrive-upload.out
           {
             echo "### Persistent lab USB image"
-            echo "- release: \`$tag\` on khaalidrafi/sensible-config (private)"
-            echo "- size: 12 GiB GPT/UEFI, non-volatile ext4 root"
+            echo "- Drive link: $(grep '^drive_link=' /tmp/gdrive-upload.out | cut -d= -f2-)"
+            echo "- File ID: $(grep '^drive_file_id=' /tmp/gdrive-upload.out | cut -d= -f2-)"
+            echo "- 12 GiB GPT/UEFI, non-volatile ext4 root; dd to the whole USB device."
+            echo "- First boot needs internet for Nix Docker installation and clones modelfisher."
           } >> "$GITHUB_STEP_SUMMARY"

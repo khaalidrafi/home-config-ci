@@ -176,21 +176,33 @@ jobs:
           ls -lh "$IMAGE"
           df -h /
 
-      - name: Upload image directly to private Google Drive
+      - name: Compress image
+        if: ${{ !inputs.dry_run }}
+        run: |
+          zstd -T0 -6 --long=27 "$IMAGE" -o "$IMAGE.zst"
+          rm -f "$IMAGE"
+          echo "COMPRESSED_IMAGE=$IMAGE.zst" >> "$GITHUB_ENV"
+          ls -lh "$IMAGE.zst"
+          df -h /
+
+      - name: Upload compressed image directly to private Google Drive
         if: ${{ !inputs.dry_run }}
         env:
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
           GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
           GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
-          GDRIVE_FILE_NAME: lab-usb-efi-raw-${{ github.run_id }}.img
+          GDRIVE_FILE_NAME: lab-usb-efi-raw-${{ github.run_id }}.img.zst
         run: |
           pip install --quiet google-api-python-client google-auth
-          python3 upload-iso-to-drive.py "$IMAGE" | tee /tmp/gdrive-upload.out
+          python3 upload-iso-to-drive.py "$COMPRESSED_IMAGE" | tee /tmp/gdrive-upload.out
           {
-            echo "### Persistent lab USB image"
+            echo "### Persistent lab USB image (compressed)"
             echo "- Drive link: $(grep '^drive_link=' /tmp/gdrive-upload.out | cut -d= -f2-)"
             echo "- File ID: $(grep '^drive_file_id=' /tmp/gdrive-upload.out | cut -d= -f2-)"
-            echo "- 12 GiB GPT/UEFI, non-volatile ext4 root; dd to the whole USB device."
-            echo "- First boot needs internet for Nix Docker installation and clones modelfisher."
+            echo "- Compressed size: $(stat -c %s "$COMPRESSED_IMAGE") bytes; uncompressed: 12927913984 bytes."
+            echo "- 12 GiB GPT/UEFI, non-volatile ext4 root; decompress, then write raw .img to the whole USB device."
+            echo "- Windows: get zstd.exe from https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-v1.6.0-win64.zip"
+            echo "  and run: zstd.exe -d lab-usb-efi-raw-${{ github.run_id }}.img.zst -o lab-usb.img"
+            echo "- First boot needs internet for Nix Docker installation; ModelFisher is set up manually."
           } >> "$GITHUB_STEP_SUMMARY"

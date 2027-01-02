@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Upload a single large ISO directly to Google Drive via the resumable API.
+"""Upload a single large lab artifact directly to Google Drive via the resumable API.
 
-No splitting, no compression, no reassembly.  Streams 16 MiB chunks (a multiple
-of Google's 256 KiB requirement) into one resumable session; transient errors
-retry the same session rather than restarting the upload.
+Streams 16 MiB chunks (a multiple of Google's 256 KiB requirement) into one
+resumable session; transient errors retry the same session rather than
+restarting the upload.  Before uploading, permanently deletes earlier
+lab-usb-* files in the target folder so the 15 GB free-plan quota is not
+exceeded.  Never grants public permissions.
 """
 import json
 import os
@@ -34,6 +36,31 @@ def make_credentials():
     )
 
 
+def prune_previous(drive, folder):
+    """Permanently delete earlier lab-usb artifacts; trash still counts on free Drive."""
+    if not folder:
+        return
+    suffixes = (".iso", ".img", ".img.zst")
+    page_token = None
+    while True:
+        response = drive.files().list(
+            q=f"'{folder}' in parents and trashed = false",
+            spaces="drive",
+            fields="nextPageToken,files(id,name,size)",
+            pageSize=100,
+            pageToken=page_token,
+        ).execute()
+        for item in response.get("files", []):
+            if item["name"].startswith("lab-usb-") and item["name"].endswith(suffixes):
+                print(f"deleting previous: {item['name']} ({item.get('size', '?')} bytes)",
+                      flush=True)
+                drive.files().delete(fileId=item["id"]).execute()
+                print(f"deleted_old={item['id']}", flush=True)
+        page_token = response.get("nextPageToken")
+        if not page_token:
+            break
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: upload-iso-to-drive.py FILE")
@@ -49,6 +76,8 @@ def main():
     folder = os.environ.get("GDRIVE_FOLDER_ID")
     if folder:
         metadata["parents"] = [folder]
+
+    prune_previous(drive, folder)
 
     print(f"uploading {name} ({size} bytes) via resumable session", flush=True)
     media = MediaFileUpload(path, mimetype="application/octet-stream",

@@ -53,12 +53,14 @@ jobs:
 
       # Plain git clone: actions/checkout's auth-removal step runs
       # 'git submodule foreach' and fails on dotfiles' local-only .emacs.d
-      # gitlink, which has no .gitmodules entry.
+      # gitlink, which has no .gitmodules entry.  Pin the same branch as the
+      # dotfiles submodule in sensible-config so the lab USB gets the same
+      # tool configs as the workstation, not the stale 'main' branch.
       - name: Checkout private dotfiles
         env:
           GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
         run: |
-          git clone --depth 1 \
+          git clone --depth 1 --branch ai/pi-potato-config \
             "https://x-access-token:${GH_TOKEN}@github.com/khaalidrafi/dotfiles.git" \
             dotfiles-src
 
@@ -125,28 +127,33 @@ jobs:
           cp -a sensible-config/system/khalid-custom/*.scm system/khalid-custom/
           ls -la system/khalid-custom
 
-      # Stage only the dotfiles relevant to the included programs.  Secrets
-      # (.ssh, .cloudflared, cert.pem, .local/bin/.env, getgmailpass, mail/XMPP
-      # configs) are never copied into the image.
-      - name: Stage filtered dotfiles
+      # Stage the whole pinned dotfiles tree except machine-specific secrets
+      # and workstation-only service configs, then overlay the four public
+      # lab overrides.  Keep tool-scoped AGENTS.md files and coding-agent
+      # configs so the programs in the image behave like on the workstation.
+      - name: Stage dotfiles (secret denylist)
         run: |
-          mkdir -p lab-usb-dotfiles/.gnupg \
-                   lab-usb-dotfiles/.config \
-                   lab-usb-dotfiles/.local/bin \
-                   lab-usb-dotfiles/.local/share
-          cp -a dotfiles-src/.gnupg/gpg-agent.conf lab-usb-dotfiles/.gnupg/ 2>/dev/null || true
-          for d in dunst goose opencode; do
-            if [ -d "dotfiles-src/.config/$d" ]; then
-              cp -a "dotfiles-src/.config/$d" lab-usb-dotfiles/.config/
-            fi
-          done
-          cp -a dotfiles-src/.local/share/fonts lab-usb-dotfiles/.local/share/ 2>/dev/null || true
-          cp -a dotfiles-src/.local/bin/startdwm \
-                dotfiles-src/.local/bin/xdg-open \
-                lab-usb-dotfiles/.local/bin/
-          # Remove symlinks and secret-bearing files from staged config dirs.
-          find lab-usb-dotfiles -type l -delete
-          find lab-usb-dotfiles \( -name '.env' -o -name '*.pem' -o -name 'AGENTS.md' \) -delete
+          rm -rf lab-usb-staged
+          mkdir -p lab-usb-staged
+          cp -a dotfiles-src/. lab-usb-staged/
+          rm -rf lab-usb-staged/.git
+          # Symlinks (including dotfiles' local-only .emacs.d gitlink and the
+          # AGENTS.md symlinks) are recreated by Guix Home activation instead
+          # of being dereferenced into separate store files.
+          find lab-usb-staged -type l -delete
+          rm -rf lab-usb-staged/.cloudflared \
+                 lab-usb-staged/.ssh \
+                 lab-usb-staged/.config/prosody \
+                 lab-usb-staged/.config/slidge \
+                 lab-usb-staged/.config/notmuch \
+                 lab-usb-staged/.config/isyncrc \
+                 lab-usb-staged/.config/pass-git-helper
+          find lab-usb-staged \( -name '.env' -o -name '*.pem' -o -name 'getgmailpass' \
+                                 -o -name '.authinfo*' -o -name '.netrc' \) -delete
+          # Public lab overrides (shell init, .xinitrc, .gitconfig) win.
+          cp -a lab-usb-dotfiles/. lab-usb-staged/
+          rm -rf lab-usb-dotfiles
+          mv lab-usb-staged lab-usb-dotfiles
           echo '--- staged dotfiles ---'
           find lab-usb-dotfiles -maxdepth 4 | sort
 

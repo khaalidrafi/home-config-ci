@@ -45,7 +45,14 @@ limit while public repos run Actions without that cap.
   GPT/UEFI `efi-raw` image from `lab-usb-system.scm` + `lab-usb-home.scm`.
 - `lab-usb-system.scm` includes `lab-usb-home.scm` and expects `system/khalid-custom`
   (restored from `ci-inputs-v1`), `sensible-config/` and `lab-usb-dotfiles/` in
-  the checkout root.
+  the checkout root.  `lab-usb-dotfiles/` holds only the four small public lab
+  overrides needed for Guix evaluation (`local-file`), never secrets.
+- `lab-usb.yml` clones `khaalidrafi/dotfiles` at branch `ai/pi-potato-config`
+  (matching the submodule pin in `sensible-config`), stages the whole tree
+  minus an explicit secret denylist (`.ssh/`, `.cloudflared/`, `*.pem`,
+  `.env`, `getgmailpass`, `.authinfo*`, `.netrc`, mail/XMPP configs), and
+  overlays the public lab overrides on top.  Tool-scoped `AGENTS.md` files and
+  coding-agent configs are kept so the image matches the workstation.
 - The finished image is zstd-compressed and uploaded directly to a private
   Google Drive folder via `upload-iso-to-drive.py`; that uploader permanently
   deletes earlier `lab-usb-*` files in the folder first to stay within the

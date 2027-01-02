@@ -133,18 +133,28 @@
                        ,(plain-file "nixpkgs-config.nix"
                                     "{ allowUnfree = true; }\n"))))
 
-    ;; Only the dotfiles relevant to the included programs are staged by CI
-    ;; into ./lab-usb-dotfiles (see .github/workflows/lab-usb.yml).
+    ;; CI stages the pinned dotfiles tree minus an explicit secret denylist,
+    ;; then overlays the lab-specific public overrides (see
+    ;; .github/workflows/lab-usb.yml).
     (service home-dotfiles-service-type
              (home-dotfiles-configuration
               (directories '("./lab-usb-dotfiles"))
               ;; .bashrc and .bash_profile are owned by home-bash-service-type
               ;; above; installing them twice fails with a duplicate files entry.
+              ;; The three AGENTS.md paths below are recreated as live symlinks
+              ;; to ~/.config/goose/AGENTS.md by %agents-md-symlink-activation.
               (excluded '(".*~" ".*\\.swp" "/\\.git/.*" "\\.gitignore"
                           "\\.git$" ".*#.*#" "/\\.cloudflared/.*" "/cert\\.pem$"
                           ".*\\.bak.*" ".*\\.pre-.*"
                           "/\\.bashrc$" "/\\.bash_profile$"
-                          "/\\.local/bin/\\.env$" "/getgmailpass$"))))
+                          "/\\.local/bin/\\.env$" "/getgmailpass$"
+                          "/\\.ssh/.*" "/\\.authinfo.*" "/\\.netrc$"
+                          "/\\.config/isyncrc$" "/\\.config/notmuch/.*"
+                          "/\\.config/prosody/.*" "/\\.config/slidge/.*"
+                          "/\\.config/pass-git-helper/.*"
+                          "/\\.codebuddy/AGENTS\\.md$"
+                          "/\\.config/goose/AGENTS\\.org$"
+                          "/\\.config/opencode/AGENTS\\.md$"))))
 
     (simple-service 'agents-md-symlinks
                     home-activation-service-type

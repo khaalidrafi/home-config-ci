@@ -147,44 +147,6 @@ alt keycode  70 = F12
     (stop #~(make-kill-destructor))
     (respawn? #t))))
 
-;;; Clone the public ModelFisher + GoModel compose stack into
-;;; /home/khalid/modelfisher on first boot (needs internet).  Nothing is baked
-;;; into the image, so the image stays smaller and gets the latest main branch.
-;;; This MUST be a Shepherd service running as khalid after 'user-homes' and
-;;; 'guix-home-khalid', not a root activation snippet: activation-service-type
-;;; runs before 'user-homes', so creating /home/khalid there leaves it
-;;; root-owned (activate-user-home skips existing directories), which breaks
-;;; Guix Home activation and xauth's lock file in $HOME.
-(define %modelfisher-clone
-  (program-file "modelfisher-clone"
-    #~(begin
-        (unless (file-exists? "/home/khalid/modelfisher/.git")
-          (invoke #$(file-append git "/bin/git")
-                  "clone" "--depth" "1"
-                  "https://github.com/khaalidrafi/modelfisher.git"
-                  "/home/khalid/modelfisher")))))
-
-(define %modelfisher-clone-service
-  (simple-service 'modelfisher-clone
-                  shepherd-root-service-type
-                  (list (shepherd-service
-                          (provision '(modelfisher-clone))
-                          (requirement '(user-homes guix-home-khalid networking))
-                          (one-shot? #t)
-                          (auto-start? #t)
-                          (documentation "Clone ModelFisher on first boot.")
-                          (start #~(make-forkexec-constructor
-                                     (list #$%modelfisher-clone)
-                                     #:user "khalid"
-                                     #:group "users"
-                                     #:environment-variables
-                                     (list "HOME=/home/khalid"
-                                           "USER=khalid"
-                                           "LOGNAME=khalid"
-                                           "PATH=/run/current-system/profile/bin"
-                                           "SSL_CERT_DIR=/run/current-system/profile/etc/ssl/certs")))
-                          (stop #~(make-kill-destructor))))))
-
 (operating-system
   (kernel linux-lts)
   (kernel-arguments '("quiet"))
@@ -254,7 +216,6 @@ alt keycode  70 = F12
      (service nix-service-type)
      %nix-docker-bootstrap-service
      (simple-service 'nix-docker shepherd-root-service-type %nix-docker-service)
-     %modelfisher-clone-service
      %disable-vt-switch-service)
     (modify-services
          ;; greetd on tty2 provides 'term-tty2; %base-services' mingetty on

@@ -8,10 +8,5 @@ setxkbmap us,bd,ara -variant ,probhat, -option grp:rctrl_rshift_toggle
 
 dunst &
 
-# ModelFisher + GoModel gateway; needs ~/.env in ~/modelfisher (created on USB).
-if [[ -f "$HOME/modelfisher/docker-compose.yml" ]]; then
-    (cd "$HOME/modelfisher" && docker compose up gomodel -d)
-fi
-
 cd ~
 exec startdwm

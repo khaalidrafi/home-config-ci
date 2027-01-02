@@ -44,7 +44,8 @@ limit while public repos run Actions without that cap.
 - `.github/workflows/lab-usb.yml` — `workflow_dispatch` only; builds a persistent
   GPT/UEFI `efi-raw` image from `lab-usb-system.scm` + `lab-usb-home.scm`.
 - `lab-usb-system.scm` includes `lab-usb-home.scm` and expects `system/khalid-custom`
-  (restored from `ci-inputs-v1`), `modelfisher-src`, `home-config/` and
-  `lab-usb-dotfiles/` in the checkout root.
-- The image is published as a private release on `khaalidrafi/sensible-config`;
-  never upload it as an Actions artifact or to the public repo.
+  (restored from `ci-inputs-v1`), `sensible-config/` and `lab-usb-dotfiles/` in
+  the checkout root.
+- The finished image is uploaded directly to a private Google Drive folder via
+  `upload-iso-to-drive.py`; never publish it as a GitHub Release, Actions
+  artifact, or public link.

@@ -41,5 +41,6 @@ private `khaalidrafi/sensible-config` repository.
 `volatile-root? #f`) so edits, packages, Guix generations and Docker/Nix state
 persist across reboots on a 16 GB pendrive.  The system and home configs are
 trimmed from `khaalidrafi/sensible-config`: dwm + Emacs + Chrome, the work stack,
-free-model coding agents from `sensible-packages`, filtered dotfiles, the
-ModelFisher stack, and Nix-provided Docker installed on first boot.
+free-model coding agents from `sensible-packages`, filtered dotfiles, and
+Nix-provided Docker installed on first boot.  ModelFisher is not included; the
+Owner sets it up manually.

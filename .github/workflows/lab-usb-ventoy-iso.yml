@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: lab-usb-image
+  group: lab-usb-ventoy-iso
   cancel-in-progress: true
 
 env:

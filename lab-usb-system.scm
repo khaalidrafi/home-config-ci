@@ -126,7 +126,8 @@ alt keycode  70 = F12
                                            "LOGNAME=khalid"
                                            "PATH=/run/current-system/profile/bin:/home/khalid/.nix-profile/bin"
                                            "XDG_CONFIG_HOME=/home/khalid/.config"
-                                           "NIX_CONFIG=experimental-features = nix-command flakes")))))))
+                                           "NIX_CONFIG=experimental-features = nix-command flakes")))
+                          (stop #~(make-kill-destructor))))))
 
 ;;; Docker daemon from the Nix profile, after the first-boot bootstrap.
 (define %nix-docker-service
@@ -149,22 +150,40 @@ alt keycode  70 = F12
 ;;; Clone the public ModelFisher + GoModel compose stack into
 ;;; /home/khalid/modelfisher on first boot (needs internet).  Nothing is baked
 ;;; into the image, so the image stays smaller and gets the latest main branch.
-(define %modelfisher-activation
-  (with-imported-modules (source-module-closure '((guix build utils)))
+;;; This MUST be a Shepherd service running as khalid after 'user-homes' and
+;;; 'guix-home-khalid', not a root activation snippet: activation-service-type
+;;; runs before 'user-homes', so creating /home/khalid there leaves it
+;;; root-owned (activate-user-home skips existing directories), which breaks
+;;; Guix Home activation and xauth's lock file in $HOME.
+(define %modelfisher-clone
+  (program-file "modelfisher-clone"
     #~(begin
-        (use-modules (guix build utils))
-        (let ((dest "/home/khalid/modelfisher"))
-          (unless (file-exists? dest)
-            (mkdir-p "/home/khalid")
-            (invoke #$(file-append git "/bin/git")
-                    "clone" "--depth" "1"
-                    "https://github.com/khaalidrafi/modelfisher.git" dest)
-            (let ((uid (passwd:uid (getpw "khalid")))
-                  (gid (group:gid (getpw "khalid"))))
-              (system* "chown" "-R"
-                       (string-append (number->string uid) ":"
-                                      (number->string gid))
-                       dest)))))))
+        (unless (file-exists? "/home/khalid/modelfisher/.git")
+          (invoke #$(file-append git "/bin/git")
+                  "clone" "--depth" "1"
+                  "https://github.com/khaalidrafi/modelfisher.git"
+                  "/home/khalid/modelfisher")))))
+
+(define %modelfisher-clone-service
+  (simple-service 'modelfisher-clone
+                  shepherd-root-service-type
+                  (list (shepherd-service
+                          (provision '(modelfisher-clone))
+                          (requirement '(user-homes guix-home-khalid networking))
+                          (one-shot? #t)
+                          (auto-start? #t)
+                          (documentation "Clone ModelFisher on first boot.")
+                          (start #~(make-forkexec-constructor
+                                     (list #$%modelfisher-clone)
+                                     #:user "khalid"
+                                     #:group "users"
+                                     #:environment-variables
+                                     (list "HOME=/home/khalid"
+                                           "USER=khalid"
+                                           "LOGNAME=khalid"
+                                           "PATH=/run/current-system/profile/bin"
+                                           "SSL_CERT_DIR=/run/current-system/profile/etc/ssl/certs")))
+                          (stop #~(make-kill-destructor))))))
 
 (operating-system
   (kernel linux-lts)
@@ -235,8 +254,7 @@ alt keycode  70 = F12
      (service nix-service-type)
      %nix-docker-bootstrap-service
      (simple-service 'nix-docker shepherd-root-service-type %nix-docker-service)
-     (simple-service 'modelfisher-checkout activation-service-type
-                     %modelfisher-activation)
+     %modelfisher-clone-service
      %disable-vt-switch-service)
     (modify-services
          ;; greetd on tty2 provides 'term-tty2; %base-services' mingetty on

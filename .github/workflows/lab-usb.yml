@@ -2,7 +2,7 @@ name: lab USB image
 
 # Builds a persistent GPT/UEFI Guix System disk image for the lab PC from
 # khaalidrafi/sensible-config, using HOME_CONFIG_TOKEN to read the private
-# home-config and dotfiles repos.  The finished image is published privately
+# sensible-config and dotfiles repos.  The finished image is published privately
 # on khaalidrafi/sensible-config (never as a public release or Actions artifact).
 
 on:
@@ -41,13 +41,13 @@ jobs:
       - name: Checkout home-config-ci
         uses: actions/checkout@v4
 
-      - name: Checkout private home-config
+      - name: Checkout private sensible-config
         uses: actions/checkout@v4
         with:
           repository: khaalidrafi/sensible-config
           ref: ai/main
           token: ${{ secrets.HOME_CONFIG_TOKEN }}
-          path: home-config
+          path: sensible-config
           submodules: false
           persist-credentials: false
 
@@ -61,14 +61,6 @@ jobs:
           git clone --depth 1 \
             "https://x-access-token:${GH_TOKEN}@github.com/khaalidrafi/dotfiles.git" \
             dotfiles-src
-
-      - name: Checkout modelfisher
-        uses: actions/checkout@v4
-        with:
-          repository: khaalidrafi/modelfisher
-          ref: ai/main
-          path: modelfisher-src
-          persist-credentials: false
 
       - name: Free runner disk space
         run: |
@@ -129,8 +121,8 @@ jobs:
             -C system/khalid-custom
           # The release asset holds only the local-only suckless source trees;
           # the (khalid-custom), (dsh-modules) and (bcon-crates) Scheme modules
-          # are tracked in home-config and must sit alongside them.
-          cp -a home-config/system/khalid-custom/*.scm system/khalid-custom/
+          # are tracked in sensible-config and must sit alongside them.
+          cp -a sensible-config/system/khalid-custom/*.scm system/khalid-custom/
           ls -la system/khalid-custom
 
       # Stage only the dotfiles relevant to the included programs.  Secrets

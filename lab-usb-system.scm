@@ -19,6 +19,7 @@
              (gnu services)
              (gnu packages)
              (gnu packages node)
+             (gnu packages version-control)
              (nongnu packages linux)
              (nongnu system linux-initrd)
              (srfi srfi-1))
@@ -145,18 +146,19 @@ alt keycode  70 = F12
     (stop #~(make-kill-destructor))
     (respawn? #t))))
 
-;;; Stage the ModelFisher + GoModel compose stack into /home/khalid/modelfisher
-;;; on first boot.  CI copies khaalidrafi/modelfisher into ./modelfisher-src.
-(define %modelfisher-source
-  (local-file "./modelfisher-src" "modelfisher-src" #:recursive? #t))
-
+;;; Clone the public ModelFisher + GoModel compose stack into
+;;; /home/khalid/modelfisher on first boot (needs internet).  Nothing is baked
+;;; into the image, so the image stays smaller and gets the latest main branch.
 (define %modelfisher-activation
   (with-imported-modules (source-module-closure '((guix build utils)))
     #~(begin
         (use-modules (guix build utils))
         (let ((dest "/home/khalid/modelfisher"))
           (unless (file-exists? dest)
-            (copy-recursively #$%modelfisher-source dest)
+            (mkdir-p "/home/khalid")
+            (invoke #$(file-append git "/bin/git")
+                    "clone" "--depth" "1"
+                    "https://github.com/khaalidrafi/modelfisher.git" dest)
             (let ((uid (passwd:uid (getpw "khalid")))
                   (gid (group:gid (getpw "khalid"))))
               (system* "chown" "-R"
@@ -169,7 +171,7 @@ alt keycode  70 = F12
   (kernel-arguments '("quiet"))
   (initrd microcode-initrd)
 
-  ;; 'haqq' matches the tty1/tty2 auto-start branches in home-config's fish config.
+  ;; 'haqq' matches the tty1/tty2 auto-start branches in sensible-config's fish config.
   (host-name "haqq")
   (timezone "Asia/Dhaka")
   (locale "en_US.utf8")
@@ -237,7 +239,15 @@ alt keycode  70 = F12
                      %modelfisher-activation)
      %disable-vt-switch-service)
     (modify-services
-         %desktop-services
+         ;; greetd on tty2 provides 'term-tty2; %base-services' mingetty on
+         ;; tty2 would provide it a second time.  Drop only that instance so
+         ;; console-font-tty3..tty6 still get their term-tty3..tty6 providers.
+         (remove (lambda (s)
+                   (and (eq? (service-kind s) mingetty-service-type)
+                        (string=? "tty2"
+                                  (mingetty-configuration-tty
+                                   (service-value s)))))
+                 %desktop-services)
        (delete gdm-service-type)
        (delete avahi-service-type)
 
@@ -245,8 +255,7 @@ alt keycode  70 = F12
        ;; tty2: owned by greetd (%tty2-greetd-service above), which switches
        ;;       to VT2 at boot and runs fish -> startx -> dwm
        (mingetty-service-type config =>
-                              (if (member (mingetty-configuration-tty config)
-                                          '("tty1"))
+                              (if (string=? "tty1" (mingetty-configuration-tty config))
                                   (mingetty-configuration
                                    (inherit config)
                                    (auto-login "khalid")

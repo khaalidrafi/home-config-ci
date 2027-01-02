@@ -2,7 +2,7 @@ name: lab USB Ventoy ISO image
 
 # Builds a persistent Ventoy-bootable Guix iso9660 image for the lab PC from
 # khaalidrafi/sensible-config, using HOME_CONFIG_TOKEN to read the private
-# home-config and dotfiles repos.  The ISO is copied onto a Ventoy USB; on
+# sensible-config and dotfiles repos.  The ISO is copied onto a Ventoy USB; on
 # first boot it creates lab-usb-persist.dat (8 GiB) on the Ventoy data partition
 # so /gnu/store, /etc, /home, /var and /nix survive reboots.
 # Uploaded directly to Google Drive via the resumable API (no splitting).
@@ -42,13 +42,13 @@ jobs:
       - name: Checkout home-config-ci
         uses: actions/checkout@v4
 
-      - name: Checkout private home-config
+      - name: Checkout private sensible-config
         uses: actions/checkout@v4
         with:
           repository: khaalidrafi/sensible-config
           ref: ai/main
           token: ${{ secrets.HOME_CONFIG_TOKEN }}
-          path: home-config
+          path: sensible-config
           submodules: false
           persist-credentials: false
 
@@ -130,8 +130,8 @@ jobs:
             -C system/khalid-custom
           # The release asset holds only the local-only suckless source trees;
           # the (khalid-custom), (dsh-modules) and (bcon-crates) Scheme modules
-          # are tracked in home-config and must sit alongside them.
-          cp -a home-config/system/khalid-custom/*.scm system/khalid-custom/
+          # are tracked in sensible-config and must sit alongside them.
+          cp -a sensible-config/system/khalid-custom/*.scm system/khalid-custom/
           ls -la system/khalid-custom
 
       # Stage only the dotfiles relevant to the included programs.  Secrets

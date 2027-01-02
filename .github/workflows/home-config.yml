@@ -39,20 +39,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - name: Checkout private home-config
+      - name: Checkout private sensible-config
         uses: actions/checkout@v4
         with:
           repository: khaalidrafi/sensible-config
           ref: ${{ inputs.ref }}
           token: ${{ secrets.HOME_CONFIG_TOKEN }}
-          path: home-config
+          path: sensible-config
           submodules: false
           persist-credentials: false
 
       - name: Resolve config revision
         id: config
         run: |
-          echo "short_sha=$(git -C home-config rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(git -C sensible-config rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
 
       # Download cache only: never restore /gnu/store from a cache; the store
       # database would disagree with the files.
@@ -113,11 +113,11 @@ jobs:
             -p suckless-submodules.tar.zst \
             -O /tmp/suckless-submodules.tar.zst --clobber
           tar --zstd -xf /tmp/suckless-submodules.tar.zst \
-            -C home-config/system/khalid-custom
-          mkdir -p home-config/dotfiles
+            -C sensible-config/system/khalid-custom
+          mkdir -p sensible-config/dotfiles
 
       - name: Validate home environment (dry run)
-        working-directory: home-config
+        working-directory: sensible-config
         run: |
           env -u GUIX_PACKAGE_PATH \
             guix home build --dry-run --no-substitutes --no-grafts \
@@ -125,7 +125,7 @@ jobs:
 
       - name: Build home environment
         if: ${{ inputs.full_build }}
-        working-directory: home-config
+        working-directory: sensible-config
         run: |
           out="$(env -u GUIX_PACKAGE_PATH \
             guix home build --no-grafts --allow-downgrades \
@@ -136,7 +136,7 @@ jobs:
 
       - name: Reconfigure home environment in CI
         if: ${{ inputs.full_build }}
-        working-directory: home-config
+        working-directory: sensible-config
         run: |
           env -u GUIX_PACKAGE_PATH \
             guix home reconfigure --no-grafts --allow-downgrades \
@@ -190,7 +190,7 @@ jobs:
 
       - name: Build system closure
         if: ${{ inputs.build_system }}
-        working-directory: home-config
+        working-directory: sensible-config
         run: |
           out="$(env -u GUIX_PACKAGE_PATH \
             GUILE_LOAD_PATH="$PWD/system/khalid-custom" \

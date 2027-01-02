@@ -92,16 +92,16 @@
               (bashrc (list (local-file "./lab-usb-dotfiles/.bashrc" "lab-bashrc")))
               (bash-profile (list (local-file "./lab-usb-dotfiles/.bash_profile"
                                               "lab-bash-profile")))
-              (bash-logout (list (local-file "./home-config/bash/.bash_logout" "bash_logout")))))
+              (bash-logout (list (local-file "./sensible-config/bash/.bash_logout" "bash_logout")))))
 
     (service home-fish-service-type
              (home-fish-configuration
-              (config (list (local-file "./home-config/fish/config.fish" "config.fish")))))
+              (config (list (local-file "./sensible-config/fish/config.fish" "config.fish")))))
 
     (simple-service 'fish-prompt
                     home-xdg-configuration-files-service-type
                     `(("fish/functions/fish_prompt.fish"
-                       ,(local-file "./home-config/fish/fish_prompt.fish"))))
+                       ,(local-file "./sensible-config/fish/fish_prompt.fish"))))
 
     ;; Channels match the CI pins so 'guix pull' on the USB reproduces this image.
     (service home-channels-service-type

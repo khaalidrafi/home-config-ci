@@ -5,7 +5,7 @@ name: lab USB Ventoy ISO image
 # home-config and dotfiles repos.  The ISO is copied onto a Ventoy USB; on
 # first boot it creates lab-usb-persist.dat (8 GiB) on the Ventoy data partition
 # so /gnu/store, /etc, /home, /var and /nix survive reboots.
-# Published privately on khaalidrafi/sensible-config.
+# Uploaded directly to Google Drive via the resumable API (no splitting).
 on:
   workflow_dispatch:
     inputs:
@@ -183,47 +183,20 @@ jobs:
           ls -lh "$ISO"
           df -h /
 
-      - name: Compress and split ISO
-        if: ${{ !inputs.dry_run }}
-        run: |
-          mkdir -p export
-          zstd -T0 -3 -o export/lab-usb-ventoy-iso.iso.zst "$ISO"
-          # Smaller parts upload more reliably: GitHub's release asset endpoint
-          # returned HTTP 500 on a 1.5 GiB upload in run 52927288611.
-          split -b 750M export/lab-usb-ventoy-iso.iso.zst \
-            export/lab-usb-ventoy-iso.iso.zst.part-
-          rm -f export/lab-usb-ventoy-iso.iso.zst
-          ls -lh export/
-
-      - name: Publish to private home-config release
+      - name: Upload ISO directly to Google Drive
         if: ${{ !inputs.dry_run }}
         env:
-          GH_TOKEN: ${{ secrets.HOME_CONFIG_TOKEN }}
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+          GDRIVE_FILE_NAME: lab-usb-ventoy-iso-${{ github.run_id }}.iso
         run: |
-          tag="lab-ventoy-iso-${{ github.run_id }}"
-          gh release create "$tag" \
-            -R khaalidrafi/sensible-config \
-            --title "Persistent Ventoy ISO ${{ github.run_id }}" \
-            --notes "Persistent Ventoy-bootable Guix iso9660 image built by home-config-ci run ${{ github.run_id }}. Run get-lab-ventoy-iso.sh (uses gh CLI auth), then copy lab-usb-ventoy-iso.iso directly onto the Ventoy USB data partition; first boot creates lab-usb-persist.dat (8 GiB) for persistent /gnu/store, /etc, /home, /var and /nix overlays. Manual: cat lab-usb-ventoy-iso.iso.zst.part-* | zstd -dc > lab-usb-ventoy-iso.iso. First boot needs internet for Nix Docker installation." \
-            --prerelease
-          cp get-lab-ventoy-iso.sh export/get-lab-ventoy-iso.sh
-          chmod +x export/get-lab-ventoy-iso.sh
-          for f in export/get-lab-ventoy-iso.sh \
-                   export/lab-usb-ventoy-iso.iso.zst.part-*; do
-            uploaded=0
-            for attempt in 1 2 3; do
-              if gh release upload "$tag" "$f" \
-                   -R khaalidrafi/sensible-config --clobber; then
-                uploaded=1
-                break
-              fi
-              echo "Upload of $f failed (attempt $attempt); retrying..."
-              sleep 15
-            done
-            [ "$uploaded" -eq 1 ] || { echo "Failed to upload $f"; exit 1; }
-          done
+          pip install --quiet google-api-python-client google-auth
+          python3 upload-iso-to-drive.py "$ISO" | tee /tmp/gdrive-upload.out
           {
             echo "### Persistent Ventoy ISO"
-            echo "- release: \`$tag\` on khaalidrafi/sensible-config (private)"
-            echo "- Ventoy ISO: \`lab-usb-ventoy-iso.iso\` (persistent via lab-usb-persist.dat)"
+            echo "- Drive link: $(grep '^drive_link=' /tmp/gdrive-upload.out | cut -d= -f2-)"
+            echo "- File ID: $(grep '^drive_file_id=' /tmp/gdrive-upload.out | cut -d= -f2-)"
+            echo "- Copy the ISO onto the Ventoy USB data partition (do not dd it); first boot creates lab-usb-persist.dat (8 GiB)."
           } >> "$GITHUB_STEP_SUMMARY"
